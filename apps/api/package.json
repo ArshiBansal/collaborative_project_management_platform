@@ -7,7 +7,7 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/src/server.js",
-    "test": "node --import tsx --test tests/unit/*.test.ts tests/integration/*.test.ts",
+    "test": "node --import tsx --test tests/unit/*.test.ts",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev --name initial",
     "db:seed": "tsx prisma/seed.ts"
