@@ -116,7 +116,7 @@ export default function Home() {
           headers: { Authorization: `Bearer ${accessToken}` },
           credentials: "include",
         });
-        if (!updatedProfile.ok) throw new Error("Could not load your new workspace membership.");
+        if (!updatedProfile.ok) throw new Error("Could not load your project space.");
         data = await updatedProfile.json();
         window.history.replaceState({}, "", window.location.pathname);
       }
@@ -173,7 +173,7 @@ export default function Home() {
       await refreshBoard(token, organizationId, projectId);
       setListRefreshTrigger((value) => value + 1);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not load the workspace.");
+      setError(reason instanceof Error ? reason.message : "Could not load your project space.");
     }
   }, [organizationId, projectId, refreshBoard, token]);
 
@@ -352,7 +352,7 @@ export default function Home() {
       try {
         await refreshBoard(token, nextId, "");
       } catch (reason) {
-        setError(reason instanceof Error ? reason.message : "Could not open this workspace.");
+        setError(reason instanceof Error ? reason.message : "Could not open this project space.");
       }
     }
   }
@@ -778,7 +778,7 @@ export default function Home() {
     }
   }
 
-  if (loading) return <main className="loading-screen"><div className="brand-mark">n</div><span>Opening your workspace…</span></main>;
+  if (loading) return <main className="loading-screen"><div className="brand-mark">n</div><span>Opening your projects…</span></main>;
 
   if (!user) {
     return (
@@ -787,9 +787,9 @@ export default function Home() {
           <div className="brand brand-light"><span className="brand-mark">n</span><span>northstar</span></div>
           <div className="auth-quote">
             <div className="quote-stars">✳</div>
-            <h1>Good work happens when everyone can see the way forward.</h1>
-            <p>One calm place for your team to plan, focus, and make progress together.</p>
-            <div className="quote-bottom"><span className="avatar avatar-lavender">AM</span><span><b>Alex Morgan</b><small>Product lead · Northstar Studio</small></span></div>
+            <h1>Great software starts with a clear path from idea to release.</h1>
+            <p>One calm place for developers to plan, build, and ship together.</p>
+            <div className="quote-bottom"><span className="avatar avatar-lavender">AM</span><span><b>Alex Morgan</b><small>Developer · Northstar Studio</small></span></div>
           </div>
           <span className="aside-foot">A little more clarity, every day.</span>
         </div>
@@ -797,19 +797,19 @@ export default function Home() {
           <div className="auth-card">
             <div className="brand brand-mobile"><span className="brand-mark">n</span><span>northstar</span></div>
             <div className="eyebrow">{authMode === "login" ? "WELCOME BACK" : "GET STARTED"}</div>
-            <h2>{authMode === "login" ? "Sign in to your workspace" : "Create your workspace"}</h2>
-            <p className="muted">{authMode === "login" ? "Your team is right where you left it." : "Bring your team together and make progress visible."}</p>
+            <h2>{authMode === "login" ? "Sign in to your projects" : "Create your developer account"}</h2>
+            <p className="muted">{authMode === "login" ? "Pick up where you left off and keep shipping." : "Set up your first project and give your ideas a place to grow."}</p>
             <form className="stack-form" onSubmit={submitAuth}>
               {authMode === "register" && <label>Your name<input name="name" autoComplete="name" placeholder="Jordan Lee" required minLength={2} maxLength={80} /></label>}
               <label>Email address<input name="email" type="email" autoComplete="email" placeholder="you@company.com" required /></label>
-              {authMode === "register" && !invitationToken && <label>Workspace name<input name="organizationName" placeholder="Acme Studio" required minLength={2} maxLength={80} /></label>}
-              {authMode === "register" && invitationToken && <><input type="hidden" name="invitationToken" value={invitationToken} /><p className="muted">You are joining a workspace by invitation.</p></>}
+              {authMode === "register" && !invitationToken && <><label>First project name<input name="projectName" placeholder="Developer portfolio" required minLength={2} maxLength={100} /></label><label>What are you building?<textarea name="projectDescription" rows={2} placeholder="A short overview of your app, library, or product." maxLength={1000} /></label></>}
+              {authMode === "register" && invitationToken && <><input type="hidden" name="invitationToken" value={invitationToken} /><p className="muted">You are joining a developer project space by invitation.</p></>}
               <label>Password<input name="password" type="password" autoComplete={authMode === "login" ? "current-password" : "new-password"} placeholder={authMode === "register" ? "At least 10 characters" : "Enter your password"} required minLength={authMode === "register" ? 10 : 1} maxLength={128} /></label>
               {error && <div className="error-banner" role="alert">{error}</div>}
-              <button className="button button-primary button-wide" disabled={busy}>{busy ? "One moment…" : authMode === "login" ? "Sign in" : "Create workspace"}<span>→</span></button>
+              <button className="button button-primary button-wide" disabled={busy}>{busy ? "One moment…" : authMode === "login" ? "Sign in" : "Create account & project"}<span>→</span></button>
             </form>
-            <div className="auth-switch">{authMode === "login" ? "New to Northstar?" : "Already have a workspace?"} <button onClick={() => { setError(""); setAuthMode(authMode === "login" ? "register" : "login"); }}>{authMode === "login" ? "Create an account" : "Sign in"}</button></div>
-            <div className="auth-trust"><span>✦</span> Your work stays private to your workspace.</div>
+            <div className="auth-switch">{authMode === "login" ? "New to Northstar?" : "Already have an account?"} <button onClick={() => { setError(""); setAuthMode(authMode === "login" ? "register" : "login"); }}>{authMode === "login" ? "Create an account" : "Sign in"}</button></div>
+            <div className="auth-trust"><span>✦</span> Your projects stay private to your developer space.</div>
           </div>
         </section>
       </main>
@@ -827,19 +827,19 @@ export default function Home() {
         <div className="brand sidebar-brand"><span className="brand-mark">n</span><span>northstar</span><span className="workspace-badge">BETA</span></div>
         <div className="workspace-switcher">
           <span className="workspace-icon">{activeOrganization?.name?.slice(0, 1).toUpperCase() ?? "W"}</span>
-          <span className="workspace-names"><b>{activeOrganization?.name ?? "Workspace"}</b><small>Your workspace</small></span>
-          {organizations.length > 1 ? <><span className="chevron">⌄</span><select className="workspace-select" aria-label="Switch workspace" value={organizationId} onChange={(event) => void switchOrganization(event.target.value)}>{organizations.map((org) => <option key={org.id} value={org.id}>{org.name}</option>)}</select></> : <span className="chevron">⌄</span>}
+          <span className="workspace-names"><b>{activeOrganization?.name ?? "Project space"}</b><small>Your developer space</small></span>
+          {organizations.length > 1 ? <><span className="chevron">⌄</span><select className="workspace-select" aria-label="Switch project space" value={organizationId} onChange={(event) => void switchOrganization(event.target.value)}>{organizations.map((org) => <option key={org.id} value={org.id}>{org.name}</option>)}</select></> : <span className="chevron">⌄</span>}
         </div>
-        <div className="side-label">WORKSPACE</div>
+        <div className="side-label">DEVELOPER SPACE</div>
         <nav className="side-nav">
           <button className="nav-item active"><span className="nav-icon">▦</span> Projects <span className="nav-count">{projects.length}</span></button>
           <button className="nav-item" onClick={() => setShowActivity(true)}><span className="nav-icon">◷</span> Activity</button>
-          <button className="nav-item" onClick={() => { setShowWorkspaceSettings(true); void loadWorkspaceSettings(); }}><span className="nav-icon">♙</span> People & teams</button>
+          <button className="nav-item" onClick={() => { setShowWorkspaceSettings(true); void loadWorkspaceSettings(); }}><span className="nav-icon">♙</span> Developers & teams</button>
         </nav>
         <div className="project-heading"><span className="side-label">YOUR PROJECTS</span>{canEdit && <button className="icon-button" aria-label="Create project" onClick={() => setShowProjectForm(true)}>＋</button>}</div>
         <div className="project-list">
           {projects.map((project) => <button key={project.id} className={`project-link ${project.id === projectId ? "selected" : ""}`} onClick={() => setProjectId(project.id)}><i style={{ background: project.color }} />{project.name}<span>{project._count.tasks}</span></button>)}
-          {!projects.length && <p className="empty-sidebar">Your first project starts here.</p>}
+          {!projects.length && <p className="empty-sidebar">Your next project starts here.</p>}
         </div>
         <div className="sidebar-bottom">
           <div className="plan-card"><div className="plan-card-top"><span>✦</span><b>Make room for good work</b></div><p>Keep projects moving, one clear next step at a time.</p><div className="progress-track"><span style={{ width: `${progress}%` }} /></div><small>{progress}% of tasks complete</small></div>
@@ -859,12 +859,12 @@ export default function Home() {
         <div className="content">
           {error && <div className="toast-error" role="alert">{error}<button onClick={() => setError("")} aria-label="Dismiss error">×</button></div>}
           {!selectedProject ? (
-            <div className="welcome-panel"><div className="welcome-spark">✳</div><p className="eyebrow">YOUR SPACE TO MAKE PROGRESS</p><h1>Start with one good project.</h1><p>Create a project and give your team a clear place to focus, share updates, and move work forward.</p>{canEdit && <button className="button button-primary" onClick={() => setShowProjectForm(true)}>Create a project <span>→</span></button>}</div>
+            <div className="welcome-panel"><div className="welcome-spark">✳</div><p className="eyebrow">BUILT FOR DEVELOPERS</p><h1>Start with one good project.</h1><p>Create a project to plan features, track issues, and keep your next release moving.</p>{canEdit && <button className="button button-primary" onClick={() => setShowProjectForm(true)}>Create a project <span>→</span></button>}</div>
           ) : (
             <>
               <div className="project-overview">
                 <div>
-                  <div className="project-kicker"><span className="project-color" style={{ background: selectedProject.color }} /> PROJECT <span>·</span> {activeOrganization?.name}</div>
+                  <div className="project-kicker"><span className="project-color" style={{ background: selectedProject.color }} /> DEVELOPER PROJECT</div>
                   <h1>{selectedProject.name}</h1>
                   <p>{selectedProject.description || "A shared place to make meaningful progress."}</p>
                 </div>

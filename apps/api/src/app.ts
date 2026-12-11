@@ -206,14 +206,14 @@ app.post("/api/auth/register", asyncRoute(async (req, res) => {
   )) {
     throw new HttpError(400, "That invitation is invalid, expired, or for another email address.");
   }
-  if (!invitation && !input.organizationName) {
-    throw new HttpError(400, "Enter a workspace name or use a valid invitation link.");
+  if (!invitation && !input.projectName) {
+    throw new HttpError(400, "Choose a name for your first project or use a valid invitation link.");
   }
   const existing = await prisma.user.findUnique({ where: { email }, select: { id: true } });
   if (existing) throw new HttpError(409, "An account with that email already exists.");
   const passwordHash = await bcrypt.hash(input.password, 12);
-  const workspaceName = input.organizationName;
-  const slugBase = workspaceName?.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "workspace";
+  const workspaceName = `${input.name}'s projects`;
+  const slugBase = workspaceName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "workspace";
   const user = await prisma.$transaction(async (tx) => {
     const createdUser = await tx.user.create({ data: { name: input.name, email, passwordHash } });
     if (invitation) {
@@ -229,15 +229,37 @@ app.post("/api/auth/register", asyncRoute(async (req, res) => {
       return { ...createdUser, organizations: [{ ...organization, role: invitation.role }] };
     }
     const organization = await tx.organization.create({
-      data: { name: workspaceName!, slug: `${slugBase}-${createdUser.id.slice(-6)}` },
+      data: { name: workspaceName, slug: `${slugBase}-${createdUser.id.slice(-6)}` },
     });
     await tx.membership.create({
       data: { organizationId: organization.id, userId: createdUser.id, role: "OWNER" },
     });
+    const project = await tx.project.create({
+      data: {
+        organizationId: organization.id,
+        name: input.projectName!,
+        description: input.projectDescription,
+      },
+    });
+    await tx.board.create({
+      data: {
+        projectId: project.id,
+        columns: { create: ["Backlog", "In progress", "In review", "Done"].map((name, position) => ({ name, position })) },
+      },
+    });
+    await recordActivity({
+      organizationId: organization.id,
+      actorId: createdUser.id,
+      action: "created",
+      entityType: "project",
+      entityId: project.id,
+      projectId: project.id,
+      details: { name: project.name },
+    }, tx);
     return { ...createdUser, organizations: [{ ...organization, role: "OWNER" as const }] };
   }).catch((error: unknown) => {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      throw new HttpError(409, "That account or workspace conflicts with an existing record.");
+      throw new HttpError(409, "That account or project space conflicts with an existing record.");
     }
     throw error;
   });

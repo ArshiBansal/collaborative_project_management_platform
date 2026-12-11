@@ -11,9 +11,9 @@
 [![Socket.IO](https://img.shields.io/badge/Socket.IO-Realtime-1F2937?logo=socketdotio&logoColor=white)](https://socket.io/)
 [![License](https://img.shields.io/badge/License-MIT-4F46E5)](LICENSE)
 
-**A secure, multi-workspace project management platform for modern teams.**
+**A secure project management platform built for software developers.**
 
-*Plan projects, organize Kanban boards, collaborate on tasks, and keep every workspace in sync.*
+*Plan features, organize Kanban boards, collaborate on tasks, and ship software together.*
 
 [<kbd>Get Started</kbd>](#-quick-start) [<kbd>Architecture</kbd>](#-architecture) [<kbd>API Reference</kbd>](docs/api.md) [<kbd>Documentation</kbd>](#-documentation)
 
@@ -22,14 +22,14 @@
 ---
 
 > [!IMPORTANT]
-> Northstar is an active full-stack workspace application. Invitation email delivery,
+> Northstar is an active full-stack project planning application for software developers. Invitation email delivery,
 > reminders, and production object storage are not included in the current implementation.
 
 ## <span style="color:#0891b2">At a Glance</span>
 
-| Experience | Workspace collaboration | Engineering |
+| Developer projects | Team collaboration | Engineering |
 |:--|:--|:--|
-| <mark style="background-color:#dbeafe;color:#1e3a8a">Multi-tenant workspaces</mark> | OWNER, ADMIN, MEMBER, and VIEWER roles | Next.js and Express |
+| <mark style="background-color:#dbeafe;color:#1e3a8a">Developer-first projects</mark> | OWNER, ADMIN, MEMBER, and VIEWER roles | Next.js and Express |
 | Searchable Kanban boards | Invitations and teams | PostgreSQL with Prisma |
 | Drag-and-drop task movement | Comments, mentions, and labels | Zod shared contracts |
 | Responsive keyboard-friendly UI | Attachments and activity history | Socket.IO with optional Redis |
@@ -38,8 +38,9 @@
 <summary><strong>View the complete feature list</strong></summary>
 
 - **Authentication** — registration, login, logout, short-lived access tokens, and rotating refresh sessions
-- **Workspaces** — isolated organizations with role-based permissions and member management
-- **Projects** — create, edit, organize, and remove projects
+- **Developer onboarding** — create an account and your first project together, ready with a Kanban board
+- **Collaboration spaces** — isolated project collections with role-based permissions and member management
+- **Projects** — plan software work, create boards, organize tasks, and track releases
 - **Boards** — configurable, ordered columns with accessible task movement
 - **Tasks** — priority, due date, assignee, labels, search, filters, and cursor pagination
 - **Collaboration** — comments, member mentions, attachments, invitations, teams, and activity
@@ -52,7 +53,7 @@
 
 ## <span style="color:#7c3aed">Why Northstar?</span>
 
-Northstar combines the planning tools teams use every day with a tenant boundary that is
+Northstar gives software developers the planning tools they need, with a workspace boundary that is
 enforced by the API:
 
 ```mermaid
@@ -89,8 +90,8 @@ The server resolves membership on every protected request.
 
 ```mermaid
 flowchart LR
-    A["Create workspace"] --> B["Invite or add members"]
-    B --> C["Create project"]
+    A["Create developer account and project"] --> B["Invite collaborators"]
+    B --> C["Plan features and issues"]
     C --> D["Configure board"]
     D --> E["Add tasks"]
     E --> F["Assign and label"]

@@ -49,7 +49,7 @@ flowchart TD
 
 | Method | Path | Purpose |
 |---|---|---|
-| POST | `/auth/register` | Create an account and its first OWNER workspace |
+| POST | `/auth/register` | Create a developer account, its first project, and an OWNER workspace |
 | POST | `/auth/login` | Authenticate and list workspaces |
 | POST | `/auth/refresh` | Rotate the HttpOnly refresh cookie and return a new access token |
 | POST | `/auth/logout` | Revoke the current refresh session |
@@ -72,7 +72,7 @@ separate multipart limits listed below.
 
 | Authentication operation | Input requirements |
 |---|---|
-| Register | `name` (2-80 characters), valid `email` (up to 254 characters), and `password` (10-128 characters); provide `organizationName` (2-80 characters) or a valid `invitationToken` |
+| Register | `name` (2-80 characters), valid `email` (up to 254 characters), and `password` (10-128 characters); provide `projectName` (2-100 characters) and optional `projectDescription` (up to 1,000 characters), or a valid `invitationToken` to join an existing workspace. New projects include a board with Backlog, In progress, In review, and Done columns. |
 | Login | Valid `email` and a non-empty `password` (up to 128 characters) |
 | Accept invitation | Existing signed-in user sends the invitation `token`; its email must match the signed-in account |
 
