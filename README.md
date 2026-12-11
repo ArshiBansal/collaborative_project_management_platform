@@ -11,9 +11,9 @@
 [![Socket.IO](https://img.shields.io/badge/Socket.IO-Realtime-1F2937?logo=socketdotio&logoColor=white)](https://socket.io/)
 [![License](https://img.shields.io/badge/License-MIT-4F46E5)](LICENSE)
 
-**A secure, multi-workspace project management platform for modern teams.**
+**A secure project management workspace for corporate engineering teams.**
 
-*Plan projects, organize Kanban boards, collaborate on tasks, and keep every workspace in sync.*
+*Plan engineering projects, coordinate delivery, and keep every workspace in sync.*
 
 [<kbd>Get Started</kbd>](#-quick-start) [<kbd>Architecture</kbd>](#-architecture) [<kbd>API Reference</kbd>](docs/api.md) [<kbd>Documentation</kbd>](#-documentation)
 
@@ -29,7 +29,7 @@
 
 | Experience | Workspace collaboration | Engineering |
 |:--|:--|:--|
-| <mark style="background-color:#dbeafe;color:#1e3a8a">Multi-tenant workspaces</mark> | OWNER, ADMIN, MEMBER, and VIEWER roles | Next.js and Express |
+| <mark style="background-color:#dbeafe;color:#1e3a8a">Engineering project planning</mark> | OWNER, ADMIN, MEMBER, and VIEWER roles | Next.js and Express |
 | Searchable Kanban boards | Invitations and teams | PostgreSQL with Prisma |
 | Drag-and-drop task movement | Comments, mentions, and labels | Zod shared contracts |
 | Responsive keyboard-friendly UI | Attachments and activity history | Socket.IO with optional Redis |
@@ -52,8 +52,8 @@
 
 ## <span style="color:#7c3aed">Why Northstar?</span>
 
-Northstar combines the planning tools teams use every day with a tenant boundary that is
-enforced by the API:
+Northstar gives engineering teams planning and collaboration tools, while the API
+enforces workspace membership and data isolation:
 
 ```mermaid
 mindmap
@@ -174,7 +174,7 @@ flowchart LR
 |:--|:--|:--|
 | **Next.js web app** | Workspaces, projects, boards, tasks, and collaboration UI | Access tokens stay in memory; UI selections are convenience state |
 | **Express API** | REST endpoints, validation, authentication, and authorization | Verifies membership for the requested workspace |
-| **PostgreSQL + Prisma** | Accounts, workspaces, projects, tasks, and activity | Prisma models carry tenant and ownership relationships |
+| **PostgreSQL + Prisma** | Accounts, workspaces, projects, tasks, and activity | Prisma models carry workspace and ownership relationships |
 | **Shared contracts** | Common TypeScript types and Zod schemas | Validation supports the UI but never replaces API authorization |
 | **Socket.IO** | Workspace-scoped change notifications | Connections authenticate and join only authorized rooms |
 | **Redis** | Cross-instance Socket.IO event relay | Optional for horizontal API deployments |
@@ -340,7 +340,7 @@ The implementation includes:
 
 | Guide | Description |
 |:--|:--|
-| [Architecture](docs/architecture.md) | Tenant boundaries, domain model, realtime flow |
+| [Architecture](docs/architecture.md) | Workspace authorization, domain model, realtime flow |
 | [API reference](docs/api.md) | Routes, headers, filters, and response shapes |
 | [Security](docs/security.md) | Controls, assumptions, and hardening gaps |
 | [Deployment](docs/deployment.md) | Local services and production topology |

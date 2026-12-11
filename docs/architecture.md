@@ -1,8 +1,9 @@
 # Architecture and design
 
-Northstar is a multi-tenant project workspace. The browser uses the Express API for
-workspace-scoped data; PostgreSQL is the source of truth, and Socket.IO announces
-changes so connected workspace views can refresh.
+Northstar helps corporate engineering teams plan and deliver projects in shared
+workspaces. The browser uses the Express API for workspace-scoped data; PostgreSQL
+is the source of truth, and Socket.IO announces changes so connected workspace
+views can refresh.
 
 ![Platform architecture overview](../assets/platform-overview.svg)
 
@@ -34,7 +35,7 @@ flowchart LR
 |---|---|---|
 | Next.js web app | Workspace, project, board, task, and collaboration UI | Access token is held in memory; selected workspace and project IDs are persisted for convenience, not authorization |
 | Express API | REST endpoints, authentication, validation, and authorization | Resolves current membership for the requested workspace on each request |
-| PostgreSQL / Prisma | Durable account, workspace, project, and activity data | Organization-scoped records carry explicit tenant identifiers |
+| PostgreSQL / Prisma | Durable account, workspace, project, and activity data | Organization-scoped records carry explicit workspace identifiers |
 | Shared contracts | Common TypeScript types and Zod schemas used by the web app and API | Shared validation shapes do not replace server-side authorization |
 | Socket.IO | Notifies connected clients that workspace data changed | A connection must authenticate and prove workspace membership before joining a room |
 | Redis adapter | Relays Socket.IO broadcasts between API instances | Optional; without it, live events are local to one API process |
@@ -69,17 +70,17 @@ sequenceDiagram
         API-->>Web: JSON response
     else Membership missing
         DB-->>API: No membership
-        API-->>Web: Reject request without exposing tenant data
+        API-->>Web: Reject request without exposing another workspace's data
     end
 ```
 
 > [!IMPORTANT]
 > Never use an organization ID from a request body or a client-side role check as
-> proof of authorization. The server-side membership check is the tenant boundary.
+> proof of authorization. The server-side membership check is the workspace boundary.
 
 The Prisma schema stores `organizationId` on projects, tasks, activities, and
-attachments to support explicit tenant filters and indexes. PostgreSQL foreign
-keys protect the ownership graph. Composite tenant-aware foreign keys and
+attachments to support explicit workspace filters and indexes. PostgreSQL foreign
+keys protect the ownership graph. Composite workspace-aware foreign keys and
 PostgreSQL row-level security are potential defense-in-depth improvements, not
 claims about the current implementation.
 

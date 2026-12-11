@@ -128,7 +128,7 @@ OWNER, ADMIN, and MEMBER roles can perform ordinary writes; VIEWER is read-only.
 OWNER/ADMIN restrictions and author-only comment operations are called out on
 their routes above. Only an OWNER may grant or change an ADMIN role. Unknown or
 out-of-workspace project, task, and attachment IDs return not found rather than
-revealing another tenant's records.
+revealing records from another workspace.
 
 ### Write-field constraints
 
@@ -214,7 +214,7 @@ Content-Type: application/json
 
 ## Related guides
 
-[Architecture and design](architecture.md) explains the tenant
+[Architecture and design](architecture.md) explains the workspace authorization
 boundary and realtime flow. For deployment constraints, see
 [Deployment and operations](deployment.md); for security controls and known
 gaps, see [Security](security.md).
