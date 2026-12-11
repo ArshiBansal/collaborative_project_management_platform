@@ -7,7 +7,10 @@ export const registerSchema = z.object({
   projectName: z.string().trim().min(2).max(100).optional(),
   projectDescription: z.string().trim().max(1000).default(""),
   invitationToken: z.string().min(20).max(200).optional(),
-});
+}).refine(
+  ({ projectName, invitationToken }) => Boolean(projectName || invitationToken),
+  { message: "Provide a project name or invitation token.", path: ["projectName"] },
+);
 
 export const loginSchema = z.object({
   email: z.string().trim().email(),
