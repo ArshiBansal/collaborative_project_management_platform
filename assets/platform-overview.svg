@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="420" viewBox="0 0 1120 420" role="img" aria-labelledby="title description">
+  <title id="title">Northstar platform architecture overview</title>
+  <desc id="description">A browser client sends authenticated REST requests to an Express API. The API reads and writes PostgreSQL, stores attachments on local disk, and broadcasts workspace changes through Socket.IO. Optional Redis connects multiple API instances.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0 0 10 5 0 10z" fill="#64748b"/>
+    </marker>
+    <marker id="arrow-blue" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0 0 10 5 0 10z" fill="#2563eb"/>
+    </marker>
+    <style>
+      .label { font: 600 17px system-ui, sans-serif; fill: #0f172a; }
+      .detail { font: 14px system-ui, sans-serif; fill: #475569; }
+      .edge { font: 13px system-ui, sans-serif; fill: #334155; }
+      .box { stroke-width: 2; rx: 14; }
+    </style>
+  </defs>
+  <rect width="1120" height="420" rx="22" fill="#f8fafc"/>
+  <text x="44" y="46" class="label" font-size="21">Northstar · application architecture</text>
+
+  <rect x="48" y="132" width="210" height="126" class="box" fill="#eff6ff" stroke="#60a5fa"/>
+  <text x="72" y="174" class="label">Browser client</text>
+  <text x="72" y="202" class="detail">Next.js web app</text>
+  <text x="72" y="225" class="detail">REST + live refresh</text>
+
+  <rect x="390" y="104" width="300" height="182" class="box" fill="#eef2ff" stroke="#818cf8"/>
+  <text x="418" y="148" class="label">Express API</text>
+  <text x="418" y="178" class="detail">Authentication · Zod validation</text>
+  <text x="418" y="201" class="detail">Membership · role authorization</text>
+  <text x="418" y="242" class="detail">Prisma · Socket.IO</text>
+
+  <rect x="842" y="72" width="226" height="102" class="box" fill="#ecfdf5" stroke="#34d399"/>
+  <text x="866" y="112" class="label">PostgreSQL</text>
+  <text x="866" y="140" class="detail">Persistent application data</text>
+
+  <rect x="842" y="204" width="226" height="84" class="box" fill="#f1f5f9" stroke="#94a3b8"/>
+  <text x="866" y="240" class="label">Local file storage</text>
+  <text x="866" y="265" class="detail">Attachments on API disk</text>
+
+  <rect x="402" y="332" width="276" height="60" class="box" fill="#f5f3ff" stroke="#a78bfa"/>
+  <text x="426" y="358" class="label">Optional Redis adapter</text>
+  <text x="426" y="380" class="detail">Cross-instance Socket.IO pub/sub</text>
+
+  <path d="M258 175H378" fill="none" stroke="#2563eb" stroke-width="3" marker-end="url(#arrow-blue)"/>
+  <text x="274" y="158" class="edge">Authenticated REST</text>
+  <path d="M390 228H270" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arrow-blue)"/>
+  <text x="273" y="250" class="edge">Workspace change events</text>
+  <path d="M690 151H830" fill="none" stroke="#64748b" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <text x="720" y="135" class="edge">Read / write</text>
+  <path d="M690 234H830" fill="none" stroke="#64748b" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <text x="720" y="218" class="edge">Upload / download</text>
+  <path d="M540 286V320" fill="none" stroke="#8b5cf6" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+</svg>
