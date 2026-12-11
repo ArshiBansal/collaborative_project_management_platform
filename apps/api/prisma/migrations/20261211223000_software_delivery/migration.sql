@@ -1,0 +1,10 @@
+CREATE TYPE "TaskType" AS ENUM ('FEATURE', 'BUG', 'CHORE', 'DOCS', 'SPIKE');
+
+ALTER TABLE "Project"
+  ADD COLUMN "repositoryUrl" TEXT,
+  ADD COLUMN "techStack" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];
+
+ALTER TABLE "Task"
+  ADD COLUMN "type" "TaskType" NOT NULL DEFAULT 'FEATURE',
+  ADD COLUMN "acceptanceCriteria" TEXT NOT NULL DEFAULT '',
+  ADD COLUMN "pullRequestUrl" TEXT;

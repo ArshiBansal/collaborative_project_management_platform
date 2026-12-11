@@ -13,6 +13,7 @@ import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { taskTypeSchema } from "@project/contracts";
 import { env } from "./config/env.js";
 import { prisma } from "./config/database.js";
 import { canRead, canWrite, createRefreshToken, hashRefreshToken } from "./middleware/security.js";
@@ -244,7 +245,7 @@ app.post("/api/auth/register", asyncRoute(async (req, res) => {
     await tx.board.create({
       data: {
         projectId: project.id,
-        columns: { create: ["Backlog", "In progress", "In review", "Done"].map((name, position) => ({ name, position })) },
+        columns: { create: ["Backlog", "Ready", "In progress", "Code review", "Testing", "Done"].map((name, position) => ({ name, position })) },
       },
     });
     await recordActivity({
@@ -898,7 +899,7 @@ app.post("/api/projects", asyncRoute(async (req, res) => {
     await tx.board.create({
       data: {
         projectId: created.id,
-        columns: { create: ["Backlog", "In progress", "In review", "Done"].map((name, position) => ({ name, position })) },
+        columns: { create: ["Backlog", "Ready", "In progress", "Code review", "Testing", "Done"].map((name, position) => ({ name, position })) },
       },
     });
     await recordActivity({
@@ -952,9 +953,11 @@ function taskWhereFromQuery(
 ): Prisma.TaskWhereInput {
   const now = new Date();
   const weekFromNow = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+  const matchingType = input.q ? taskTypeSchema.safeParse(input.q.toUpperCase()) : undefined;
   return {
     organizationId,
     projectId,
+    ...(input.type ? { type: input.type } : {}),
     ...(input.priority ? { priority: input.priority } : {}),
     ...(input.assigneeId ? { assigneeId: input.assigneeId } : {}),
     ...(input.labelId ? { labels: { some: { labelId: input.labelId } } } : {}),
@@ -962,6 +965,8 @@ function taskWhereFromQuery(
       OR: [
         { title: { contains: input.q, mode: "insensitive" } },
         { description: { contains: input.q, mode: "insensitive" } },
+        { acceptanceCriteria: { contains: input.q, mode: "insensitive" } },
+        ...(matchingType && matchingType.success ? [{ type: matchingType.data }] : []),
       ],
     } : {}),
     ...(input.due === "none" ? { dueAt: null } : {}),
@@ -1180,6 +1185,10 @@ app.delete("/api/tasks/:taskId", asyncRoute(async (req, res) => {
   });
   if (!task) throw new HttpError(404, "Task not found.");
   await prisma.$transaction(async (tx) => {
+    await tx.task.updateMany({
+      where: { columnId: task.columnId, position: { gt: task.position } },
+      data: { position: { decrement: 1 } },
+    });
     await recordActivity({
       organizationId: req.organizationId!,
       actorId: req.auth!.userId,
