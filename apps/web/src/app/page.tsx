@@ -393,7 +393,7 @@ export default function Home() {
             techStack,
           }),
         },
-      });
+      );
       await refreshBoard(token, organizationId, result.project.id);
       setProjectId(result.project.id);
       setShowProjectForm(false);

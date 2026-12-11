@@ -9,19 +9,20 @@ import jwt from "jsonwebtoken";
 import { Prisma, type MemberRole, type PrismaClient } from "@prisma/client";
 import multer from "multer";
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { taskTypeSchema } from "@project/contracts";
 import { env } from "./config/env.js";
 import { prisma } from "./config/database.js";
-import { canRead, canWrite, createRefreshToken, hashRefreshToken } from "./middleware/security.js";
+import { canRead, canWrite, createRefreshToken, hashRefreshToken, rotateRefreshSession } from "./middleware/security.js";
 import { acceptInvitationSchema, loginSchema, registerSchema } from "./modules/auth/schemas.js";
 import { boardSchema, columnOrderSchema, columnSchema } from "./modules/boards/schemas.js";
 import { commentWriteSchema } from "./modules/comments/schemas.js";
 import { invitationSchema, memberSchema } from "./modules/organizations/schemas.js";
 import { projectSchema } from "./modules/projects/schemas.js";
+import { readAttachmentFile } from "./modules/tasks/attachment-storage.js";
 import { labelSchema, moveSchema, taskQuerySchema, taskSchema } from "./modules/tasks/schemas.js";
 import { teamMemberSchema, teamSchema } from "./modules/teams/schemas.js";
 import {
@@ -42,13 +43,11 @@ const uploadPath = fileURLToPath(uploadDirectory);
 const attachmentTypes = new Set(["image/jpeg", "image/png", "image/webp", "application/pdf"]);
 const io = createRealtimeServer(httpServer, prisma, accessSecret, appOrigin);
 
-declare global {
-  namespace Express {
-    interface Request {
-      auth?: { userId: string; email: string };
-      organizationId?: string;
-      memberRole?: MemberRole;
-    }
+declare module "express-serve-static-core" {
+  interface Request {
+    auth?: { userId: string; email: string };
+    organizationId?: string;
+    memberRole?: MemberRole;
   }
 }
 
@@ -303,20 +302,37 @@ app.post("/api/auth/refresh", asyncRoute(async (req, res) => {
   if (!currentToken) throw new HttpError(401, "Sign in to continue.");
   const tokenHash = hashRefreshToken(currentToken);
   const session = await prisma.refreshSession.findUnique({ where: { tokenHash }, include: { user: true } });
-  if (!session || session.revokedAt || session.expiresAt < new Date()) {
-    if (session && !session.revokedAt) {
-      await prisma.refreshSession.update({ where: { id: session.id }, data: { revokedAt: new Date() } });
-    }
+  if (!session) {
     clearRefreshCookie(res);
     throw new HttpError(401, "Your session has expired. Sign in again.");
   }
+  if (session.revokedAt) throw new HttpError(401, "Your session has expired. Sign in again.");
+  const now = new Date();
+  if (session.expiresAt <= now) {
+    const expired = await prisma.refreshSession.updateMany({
+      where: { id: session.id, revokedAt: null, expiresAt: { lte: now } },
+      data: { revokedAt: now },
+    });
+    if (expired.count === 1) clearRefreshCookie(res);
+    throw new HttpError(401, "Your session has expired. Sign in again.");
+  }
   const nextToken = createRefreshToken();
-  await prisma.$transaction([
-    prisma.refreshSession.update({ where: { id: session.id }, data: { revokedAt: new Date() } }),
-    prisma.refreshSession.create({
-      data: { userId: session.userId, tokenHash: hashRefreshToken(nextToken), expiresAt: new Date(Date.now() + refreshTtlMs) },
-    }),
-  ]);
+  const rotated = await prisma.$transaction((tx) => rotateRefreshSession(
+    async () => (await tx.refreshSession.updateMany({
+      where: { id: session.id, revokedAt: null, expiresAt: { gt: now } },
+      data: { revokedAt: now },
+    })).count === 1,
+    async () => {
+      await tx.refreshSession.create({
+        data: {
+          userId: session.userId,
+          tokenHash: hashRefreshToken(nextToken),
+          expiresAt: new Date(Date.now() + refreshTtlMs),
+        },
+      });
+    },
+  ));
+  if (!rotated) throw new HttpError(401, "Your session has expired. Sign in again.");
   setRefreshCookie(res, nextToken);
   res.json({ accessToken: issueAccessToken(session.user) });
 }));
@@ -1297,7 +1313,8 @@ app.get("/api/tasks/:taskId/attachments/:attachmentId", asyncRoute(async (req, r
     },
   });
   if (!attachment) throw new HttpError(404, "Attachment not found.");
-  const data = await readFile(join(uploadPath, attachment.storageKey));
+  const data = await readAttachmentFile(join(uploadPath, attachment.storageKey));
+  if (!data) throw new HttpError(404, "Attachment not found.");
   res.setHeader("Content-Type", attachment.contentType);
   res.setHeader("Content-Length", attachment.size);
   res.setHeader("Content-Disposition", `attachment; filename="${attachment.name.replace(/["\\]/g, "_")}"`);
