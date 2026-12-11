@@ -1,6 +1,6 @@
 # Architecture and design
 
-Northstar is a multi-tenant project workspace. The browser uses the Express API for
+Northstar is a project delivery platform for software teams. The browser uses the Express API for
 workspace-scoped data; PostgreSQL is the source of truth, and Socket.IO announces
 changes so connected workspace views can refresh.
 
@@ -90,7 +90,7 @@ claims about the current implementation.
 | Identity and access | User, refresh session | Password hash, short-lived JWT access token, rotating refresh credential |
 | Workspace | Organization, membership | Workspace membership with OWNER, ADMIN, MEMBER, or VIEWER role |
 | Collaboration | Team, invitation, label | Teams and labels belong to a workspace; invitations are single-use and expire after seven days |
-| Planning | Project, board, column, task | Project creation provisions a board with Backlog, In progress, In review, and Done columns |
+| Planning | Project, board, column, task | Project creation provisions a software delivery board with Backlog, Ready, In progress, Code review, Testing, and Done columns |
 | Discussion | Comment, mention, attachment | Task comments support member mentions; attachments require workspace authorization |
 | Audit trail | Activity | Selected writes create a workspace-scoped activity record |
 

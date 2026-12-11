@@ -38,11 +38,12 @@
 <summary><strong>View the complete feature list</strong></summary>
 
 - **Authentication** — registration, login, logout, short-lived access tokens, and rotating refresh sessions
-- **Developer onboarding** — create an account and your first project together, ready with a Kanban board
+- **Developer onboarding** — create an account and your first technical project together, ready with a delivery board
 - **Collaboration spaces** — isolated project collections with role-based permissions and member management
-- **Projects** — plan software work, create boards, organize tasks, and track releases
-- **Boards** — configurable, ordered columns with accessible task movement
-- **Tasks** — priority, due date, assignee, labels, search, filters, and cursor pagination
+- **Software projects** — connect a repository, describe the technology stack, and coordinate contributors
+- **Engineering work items** — track features, bugs, chores, documentation, and technical investigations
+- **Delivery boards** — Backlog, Ready, In progress, Code review, Testing, and Done workflows
+- **Tasks** — acceptance criteria, PR/MR links, priority, due date, assignee, labels, search, and filters
 - **Collaboration** — comments, member mentions, attachments, invitations, teams, and activity
 - **Realtime** — authenticated Socket.IO workspace rooms and optional Redis cross-instance pub/sub
 - **Developer experience** — shared contracts, unit and integration tests, Playwright journeys, and CI

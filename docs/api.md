@@ -72,7 +72,7 @@ separate multipart limits listed below.
 
 | Authentication operation | Input requirements |
 |---|---|
-| Register | `name` (2-80 characters), valid `email` (up to 254 characters), and `password` (10-128 characters); provide `projectName` (2-100 characters) and optional `projectDescription` (up to 1,000 characters), or a valid `invitationToken` to join an existing workspace. New projects include a board with Backlog, In progress, In review, and Done columns. |
+| Register | `name` (2-80 characters), valid `email` (up to 254 characters), and `password` (10-128 characters); provide `projectName` (2-100 characters) and optional `projectDescription` (up to 1,000 characters), or a valid `invitationToken` to join an existing workspace. New projects include a board with Backlog, Ready, In progress, Code review, Testing, and Done columns. |
 | Login | Valid `email` and a non-empty `password` (up to 128 characters) |
 | Accept invitation | Existing signed-in user sends the invitation `token`; its email must match the signed-in account |
 
@@ -100,8 +100,8 @@ All routes below require a valid access token and workspace header.
 | PATCH | `/labels/:labelId` | Update a label |
 | DELETE | `/labels/:labelId` | Delete a label and its task links |
 | GET | `/projects` | List projects in the selected workspace |
-| POST | `/projects` | Create a project and default board |
-| PATCH | `/projects/:projectId` | Update a project |
+| POST | `/projects` | Create a project with an optional repository URL and technology stack, plus a software delivery board |
+| PATCH | `/projects/:projectId` | Update project details, repository, or technology stack |
 | DELETE | `/projects/:projectId` | Delete a project and its tasks/attachments (OWNER/ADMIN) |
 | GET | `/projects/:projectId/board` | Read a project board, columns, and their tasks |
 | PATCH | `/projects/:projectId/board` | Rename a project board |
@@ -109,9 +109,9 @@ All routes below require a valid access token and workspace header.
 | PATCH | `/columns/:columnId` | Rename a column |
 | DELETE | `/columns/:columnId` | Delete an empty column, keeping at least one |
 | POST | `/projects/:projectId/columns/reorder` | Reorder every column on a board |
-| POST | `/projects/:projectId/tasks` | Create a task (`columnId`, `assigneeId`, `dueAt`, and `labelIds` are optional) |
-| GET | `/projects/:projectId/tasks` | Search/filter tasks with cursor pagination (`q`, `priority`, `assigneeId`, `labelId`, `due`, `cursor`, `limit`) |
-| PATCH | `/tasks/:taskId` | Update task title, description, priority, due date, assignee, or labels |
+| POST | `/projects/:projectId/tasks` | Create a feature, bug, chore, docs item, or technical spike with optional acceptance criteria and PR/MR URL |
+| GET | `/projects/:projectId/tasks` | Search/filter work items with cursor pagination (`q`, `type`, `priority`, `assigneeId`, `labelId`, `due`, `cursor`, `limit`) |
+| PATCH | `/tasks/:taskId` | Update task type, description, acceptance criteria, PR/MR URL, priority, due date, assignee, or labels |
 | POST | `/tasks/:taskId/move` | Move a task to a column on its project board |
 | DELETE | `/tasks/:taskId` | Delete a task |
 | GET | `/tasks/:taskId/comments` | List comments |
@@ -128,15 +128,15 @@ OWNER, ADMIN, and MEMBER roles can perform ordinary writes; VIEWER is read-only.
 OWNER/ADMIN restrictions and author-only comment operations are called out on
 their routes above. Only an OWNER may grant or change an ADMIN role. Unknown or
 out-of-workspace project, task, and attachment IDs return not found rather than
-revealing another tenant's records.
+revealing another team's records.
 
 ### Write-field constraints
 
 | Resource | Key input constraints |
 |---|---|
-| Project | Name 2-100 characters; description up to 1,000; color is a six-digit hex value |
+| Project | Name 2-100 characters; description up to 1,000; repository URL must use HTTP(S); up to 12 unique technology tags of 1-40 characters; color is a six-digit hex value |
 | Board and columns | Board name 2-100 characters; column name 1-60; reorder accepts 1-20 unique column IDs |
-| Task | Title 1-180; description up to 5,000; priority `LOW`, `MEDIUM`, `HIGH`, or `URGENT` (defaults to `MEDIUM`); up to 10 unique label IDs |
+| Task | Title 1-180; description up to 5,000; type `FEATURE`, `BUG`, `CHORE`, `DOCS`, or `SPIKE` (defaults to `FEATURE`); acceptance criteria up to 2,000; optional HTTP(S) PR/MR URL; priority `LOW`, `MEDIUM`, `HIGH`, or `URGENT` (defaults to `MEDIUM`); up to 10 unique label IDs |
 | Comment | Body 1-4,000 characters; up to 50 unique workspace-member mention IDs |
 | Team and label | Team name 2-80 and description up to 500; label name 1-40; colors are six-digit hex values |
 | Member and invitation | Email must be valid; role is `ADMIN`, `MEMBER`, or `VIEWER` and defaults to `MEMBER` |
