@@ -23,7 +23,7 @@ async function startServer() {
 }
 
 async function shutdown() {
-  await new Promise<void>((resolve) => io.close(resolve));
+  await new Promise<void>((resolve) => io.close(() => resolve()));
   await Promise.all(redisClients.map((client) => client.quit()));
   await prisma.$disconnect();
 }

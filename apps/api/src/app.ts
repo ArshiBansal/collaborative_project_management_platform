@@ -2,7 +2,7 @@ import bcrypt from "bcryptjs";
 import cookieParser from "cookie-parser";
 import cors from "cors";
 import { createServer } from "node:http";
-import express, { type NextFunction, type Request, type Response } from "express";
+import express, { type NextFunction, type Request as ExpressRequest, type Response } from "express";
 import rateLimit from "express-rate-limit";
 import helmet from "helmet";
 import jwt from "jsonwebtoken";
@@ -43,13 +43,13 @@ const uploadPath = fileURLToPath(uploadDirectory);
 const attachmentTypes = new Set(["image/jpeg", "image/png", "image/webp", "application/pdf"]);
 const io = createRealtimeServer(httpServer, prisma, accessSecret, appOrigin);
 
-declare module "express-serve-static-core" {
-  interface Request {
-    auth?: { userId: string; email: string };
-    organizationId?: string;
-    memberRole?: MemberRole;
-  }
-}
+type RequestContext = {
+  auth?: { userId: string; email: string };
+  organizationId?: string;
+  memberRole?: MemberRole;
+};
+type ContextRequest = ExpressRequest & RequestContext;
+type ApiRequest = ExpressRequest<Record<string, string>> & RequestContext;
 
 app.disable("x-powered-by");
 app.use(helmet());
@@ -73,9 +73,9 @@ class HttpError extends Error {
   }
 }
 
-const asyncRoute = (handler: (req: Request, res: Response) => Promise<unknown>) =>
-  (req: Request, res: Response, next: NextFunction) => {
-    void handler(req, res).catch(next);
+const asyncRoute = (handler: (req: ApiRequest, res: Response) => Promise<unknown>): express.RequestHandler =>
+  (req: ContextRequest, res: Response, next: NextFunction) => {
+    void handler(req as ApiRequest, res).catch(next);
   };
 
 function notifyWorkspace(organizationId: string, type: string, projectId?: string): void {
@@ -109,7 +109,7 @@ function clearRefreshCookie(res: Response): void {
   });
 }
 
-const requireAuth: express.RequestHandler = (req, _res, next) => {
+const requireAuth: express.RequestHandler = (req: ContextRequest, _res, next) => {
   const authorization = req.header("authorization");
   if (!authorization?.startsWith("Bearer ")) {
     next(new HttpError(401, "Sign in to continue."));
@@ -125,7 +125,7 @@ const requireAuth: express.RequestHandler = (req, _res, next) => {
   }
 };
 
-const requireOrganization: express.RequestHandler = (req, _res, next) => {
+const requireOrganization: express.RequestHandler = (req: ContextRequest, _res, next) => {
   void (async () => {
     const organizationId = req.header("x-organization-id");
     if (!organizationId) throw new HttpError(400, "Select a workspace first.");
@@ -139,17 +139,17 @@ const requireOrganization: express.RequestHandler = (req, _res, next) => {
   })().then(() => next()).catch(next);
 };
 
-function requireWrite(req: Request): void {
+function requireWrite(req: ContextRequest): void {
   if (!req.memberRole || !canWrite(req.memberRole)) throw new HttpError(403, "You do not have permission to change this workspace.");
 }
 
-function requireMemberManagement(req: Request): void {
+function requireMemberManagement(req: ContextRequest): void {
   if (req.memberRole !== "OWNER" && req.memberRole !== "ADMIN") {
     throw new HttpError(403, "Only workspace owners and admins can manage members.");
   }
 }
 
-const requireWriteAccess: express.RequestHandler = (req, _res, next) => {
+const requireWriteAccess: express.RequestHandler = (req: ContextRequest, _res, next) => {
   try {
     requireWrite(req);
     next();
@@ -1452,7 +1452,7 @@ app.get("/api/activity", asyncRoute(async (req, res) => {
   res.json({ activities });
 }));
 
-app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+app.use((err: unknown, _req: ExpressRequest, res: Response, _next: NextFunction) => {
   if (err instanceof multer.MulterError) {
     res.status(400).json({ error: err.code === "LIMIT_FILE_SIZE" ? "Files must be 5 MB or smaller." : "Choose one supported file." });
     return;
