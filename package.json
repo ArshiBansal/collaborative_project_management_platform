@@ -7,10 +7,10 @@
     "node": ">=20"
   },
   "scripts": {
-    "dev": "pnpm --parallel --filter @project/api --filter @project/web dev",
-    "build": "pnpm --filter @project/api db:generate && pnpm --filter @project/api build && pnpm --filter @project/web build",
-    "test": "pnpm --filter @project/api test",
-    "test:e2e": "playwright test",
+    "dev": "pnpm --filter @project/contracts build && pnpm --parallel --filter @project/api --filter @project/web dev",
+    "build": "pnpm --filter @project/contracts build && pnpm --filter @project/api db:generate && pnpm --filter @project/api build && pnpm --filter @project/web build",
+    "test": "pnpm --filter @project/contracts build && pnpm --filter @project/api db:generate && pnpm --filter @project/api test",
+    "test:e2e": "pnpm --filter @project/contracts build && playwright test",
     "lint": "eslint .",
     "db:generate": "pnpm --filter @project/api db:generate",
     "db:migrate": "pnpm --filter @project/api db:migrate",
