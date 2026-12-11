@@ -3,7 +3,6 @@
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { io } from "socket.io-client";
 import type { TaskType } from "@project/contracts";
-import { PriorityBadge } from "../components/priority-badge";
 import type { Member, Organization, User } from "../features/auth/types";
 import type { Column } from "../features/boards/types";
 import type { Project } from "../features/projects/types";
