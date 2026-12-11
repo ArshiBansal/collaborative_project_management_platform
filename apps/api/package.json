@@ -5,15 +5,16 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "build": "tsc --noEmit",
-    "start": "node dist/server.js",
-    "test": "node --import tsx --test test/*.test.ts",
+    "build": "tsc",
+    "start": "node dist/src/server.js",
+    "test": "node --import tsx --test tests/unit/*.test.ts tests/integration/*.test.ts",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev --name initial",
     "db:seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.2.1",
+    "@project/contracts": "workspace:*",
     "@socket.io/redis-adapter": "^8.3.0",
     "bcryptjs": "^2.4.3",
     "cookie-parser": "^1.4.7",
