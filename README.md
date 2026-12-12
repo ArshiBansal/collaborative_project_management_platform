@@ -2,8 +2,6 @@
 
 <div align="center">
 
-![Northstar](apps/web/public/favicon.svg)
-
 **Northstar** is a secure, multi-tenant project workspace for software teams.
 
 [![Node.js](https://img.shields.io/badge/Node.js-20+-2F6F9F?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
