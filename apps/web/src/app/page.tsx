@@ -7,8 +7,13 @@ import type { Member, Organization, User } from "../features/auth/types";
 import type { Column } from "../features/boards/types";
 import type { Project } from "../features/projects/types";
 import type { Attachment, Comment, Label, Task } from "../features/tasks/types";
+import { CommandDialog, type CommandDialogOptions } from "../components/command-dialog";
+import { ProjectBoard } from "../features/boards/project-board";
+import { TaskList } from "../features/tasks/task-list";
+import { WorkspaceSettingsDialog } from "../features/workspace/workspace-settings-dialog";
+import { TaskDetailsDialog } from "../features/tasks/task-details-dialog";
 import { API, request } from "../lib/api";
-import { dateInputValue, initials, prettyDate } from "../lib/format";
+import { initials } from "../lib/format";
 
 type Team = { id: string; name: string; description: string; members: { user: User }[] };
 type Invitation = { id: string; email: string; role: string; expiresAt: string };
@@ -47,6 +52,8 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [dialog, setDialog] = useState<CommandDialogOptions | null>(null);
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [invitationToken, setInvitationToken] = useState("");
   const [showTaskForm, setShowTaskForm] = useState(false);
@@ -72,6 +79,9 @@ export default function Home() {
   const activeOrganization = organizations.find((org) => org.id === organizationId);
   const canEdit = activeOrganization?.role !== "VIEWER";
   const canManageMembers = activeOrganization?.role === "OWNER" || activeOrganization?.role === "ADMIN";
+  const hasActiveFilters = Boolean(
+    query.trim() || typeFilter !== "ALL" || priorityFilter !== "ALL" || assigneeFilter || labelFilter || taskFilterDue !== "ALL",
+  );
 
   const signOut = useCallback(async () => {
     await fetch(`${API}/api/auth/logout`, { method: "POST", credentials: "include" }).catch(() => undefined);
@@ -173,7 +183,9 @@ export default function Home() {
         setShowTaskForm(false);
         setShowProjectForm(false);
         setEditingProject(null);
+        setDialog(null);
         setShowActivity(false);
+        setShowWorkspaceSettings(false);
         setEditingTask(false);
       }
     }
@@ -401,6 +413,7 @@ export default function Home() {
       setProjectId(result.project.id);
       setShowProjectForm(false);
       setEditingProject(null);
+      setSuccess(projectToEdit ? "Project details saved." : "Project created.");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not save project details.");
     } finally {
@@ -415,66 +428,111 @@ export default function Home() {
   }
 
   async function deleteProject() {
-    if (!selectedProject || !canManageMembers || !window.confirm(`Delete "${selectedProject.name}" and all its tasks? This cannot be undone.`)) return;
-    try {
-      await request(`/projects/${selectedProject.id}`, token, organizationId, { method: "DELETE" });
-      setSelectedTask(null);
-      await refreshBoard(token, organizationId, "");
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not delete project.");
-    }
+    if (!selectedProject || !canManageMembers) return;
+    setDialog({
+      title: "Delete project",
+      description: `Delete "${selectedProject.name}" and all its tasks? This cannot be undone.`,
+      confirmLabel: "Delete project",
+      destructive: true,
+      onConfirm: async () => {
+        try {
+          await request(`/projects/${selectedProject.id}`, token, organizationId, { method: "DELETE" });
+          setSelectedTask(null);
+          await refreshBoard(token, organizationId, "");
+          setSuccess("Project deleted.");
+        } catch (reason) {
+          setError(reason instanceof Error ? reason.message : "Could not delete project.");
+        }
+      },
+    });
   }
 
-  async function addColumn() {
-    const name = window.prompt("New column name");
-    if (!name?.trim() || !projectId) return;
-    try {
-      await request(`/projects/${projectId}/columns`, token, organizationId, {
-        method: "POST",
-        body: JSON.stringify({ name: name.trim() }),
-      });
-      await reload();
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not add column.");
-    }
+  function addColumn() {
+    if (!projectId) return;
+    setDialog({
+      title: "Add board column",
+      description: "Create a stage that reflects how your team delivers work.",
+      inputLabel: "Column name",
+      confirmLabel: "Add column",
+      onConfirm: async (name) => {
+        if (!name) return;
+        try {
+          await request(`/projects/${projectId}/columns`, token, organizationId, {
+            method: "POST",
+            body: JSON.stringify({ name }),
+          });
+          await reload();
+          setSuccess("Board column added.");
+        } catch (reason) {
+          setError(reason instanceof Error ? reason.message : "Could not add column.");
+        }
+      },
+    });
   }
 
-  async function renameColumn(column: Column) {
-    const name = window.prompt("Column name", column.name);
-    if (!name?.trim()) return;
-    try {
-      await request(`/columns/${column.id}`, token, organizationId, {
-        method: "PATCH",
-        body: JSON.stringify({ name: name.trim() }),
-      });
-      await reload();
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not rename column.");
-    }
+  function renameColumn(column: Column) {
+    setDialog({
+      title: "Rename board column",
+      description: "Choose a concise name your team will recognize.",
+      inputLabel: "Column name",
+      initialValue: column.name,
+      confirmLabel: "Save name",
+      onConfirm: async (name) => {
+        if (!name) return;
+        try {
+          await request(`/columns/${column.id}`, token, organizationId, {
+            method: "PATCH",
+            body: JSON.stringify({ name }),
+          });
+          await reload();
+          setSuccess("Work item moved.");
+          setSuccess("Board column renamed.");
+        } catch (reason) {
+          setError(reason instanceof Error ? reason.message : "Could not rename column.");
+        }
+      },
+    });
   }
 
-  async function renameBoard() {
-    const name = window.prompt("Board name", "Main board");
-    if (!name?.trim()) return;
-    try {
-      await request(`/projects/${projectId}/board`, token, organizationId, {
-        method: "PATCH",
-        body: JSON.stringify({ name: name.trim() }),
-      });
-      await reload();
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not rename board.");
-    }
+  function renameBoard() {
+    setDialog({
+      title: "Rename board",
+      description: "Give this board a name that describes its workflow.",
+      inputLabel: "Board name",
+      initialValue: "Main board",
+      confirmLabel: "Save name",
+      onConfirm: async (name) => {
+        if (!name || !projectId) return;
+        try {
+          await request(`/projects/${projectId}/board`, token, organizationId, {
+            method: "PATCH",
+            body: JSON.stringify({ name }),
+          });
+          await reload();
+          setSuccess("Board renamed.");
+        } catch (reason) {
+          setError(reason instanceof Error ? reason.message : "Could not rename board.");
+        }
+      },
+    });
   }
 
-  async function deleteColumn(column: Column) {
-    if (!window.confirm(`Delete "${column.name}"? It must be empty and the board must keep one column.`)) return;
-    try {
-      await request(`/columns/${column.id}`, token, organizationId, { method: "DELETE" });
-      await reload();
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not delete column.");
-    }
+  function deleteColumn(column: Column) {
+    setDialog({
+      title: "Delete board column",
+      description: `Delete "${column.name}"? It must be empty and the board must keep at least one column.`,
+      confirmLabel: "Delete column",
+      destructive: true,
+      onConfirm: async () => {
+        try {
+          await request(`/columns/${column.id}`, token, organizationId, { method: "DELETE" });
+          await reload();
+          setSuccess("Board column deleted.");
+        } catch (reason) {
+          setError(reason instanceof Error ? reason.message : "Could not delete column.");
+        }
+      },
+    });
   }
 
   async function reorderColumn(column: Column, direction: -1 | 1) {
@@ -504,6 +562,7 @@ export default function Home() {
       });
       setInviteUrl(result.inviteUrl);
       await loadWorkspaceSettings();
+      setSuccess("Invitation link created.");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not create an invitation.");
     }
@@ -528,49 +587,82 @@ export default function Home() {
   }
 
   async function removeMember(member: Member) {
-    if (!window.confirm(`Remove ${member.user.name} from this workspace?`)) return;
-    try {
-      await request(`/members/${member.id}`, token, organizationId, { method: "DELETE" });
-      await loadWorkspaceSettings();
-      await reload();
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not remove member.");
-    }
+    setDialog({
+      title: "Remove workspace member",
+      description: `Remove ${member.user.name} from this workspace?`,
+      confirmLabel: "Remove member",
+      destructive: true,
+      onConfirm: async () => {
+        try {
+          await request(`/members/${member.id}`, token, organizationId, { method: "DELETE" });
+          await loadWorkspaceSettings();
+          await reload();
+          setSuccess(`${member.user.name} was removed from the workspace.`);
+        } catch (reason) {
+          setError(reason instanceof Error ? reason.message : "Could not remove member.");
+        }
+      },
+    });
   }
 
-  async function createTeam() {
-    const name = window.prompt("Team name");
-    if (!name?.trim()) return;
-    try {
-      await request("/teams", token, organizationId, { method: "POST", body: JSON.stringify({ name: name.trim() }) });
-      await loadWorkspaceSettings();
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not create team.");
-    }
+  function createTeam() {
+    setDialog({
+      title: "Create a team",
+      description: "Group workspace members around an area of work.",
+      inputLabel: "Team name",
+      confirmLabel: "Create team",
+      onConfirm: async (name) => {
+        if (!name) return;
+        try {
+          await request("/teams", token, organizationId, { method: "POST", body: JSON.stringify({ name }) });
+          await loadWorkspaceSettings();
+          setSuccess("Team created.");
+        } catch (reason) {
+          setError(reason instanceof Error ? reason.message : "Could not create team.");
+        }
+      },
+    });
   }
 
-  async function deleteTeam(team: Team) {
-    if (!window.confirm(`Delete the ${team.name} team?`)) return;
-    try {
-      await request(`/teams/${team.id}`, token, organizationId, { method: "DELETE" });
-      await loadWorkspaceSettings();
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not delete team.");
-    }
+  function deleteTeam(team: Team) {
+    setDialog({
+      title: "Delete team",
+      description: `Delete the ${team.name} team?`,
+      confirmLabel: "Delete team",
+      destructive: true,
+      onConfirm: async () => {
+        try {
+          await request(`/teams/${team.id}`, token, organizationId, { method: "DELETE" });
+          await loadWorkspaceSettings();
+          setSuccess("Team deleted.");
+        } catch (reason) {
+          setError(reason instanceof Error ? reason.message : "Could not delete team.");
+        }
+      },
+    });
   }
 
-  async function renameTeam(team: Team) {
-    const name = window.prompt("Team name", team.name);
-    if (!name?.trim()) return;
-    try {
-      await request(`/teams/${team.id}`, token, organizationId, {
-        method: "PATCH",
-        body: JSON.stringify({ name: name.trim() }),
-      });
-      await loadWorkspaceSettings();
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not rename team.");
-    }
+  function renameTeam(team: Team) {
+    setDialog({
+      title: "Rename team",
+      description: "Use a name that makes this group easy to identify.",
+      inputLabel: "Team name",
+      initialValue: team.name,
+      confirmLabel: "Save name",
+      onConfirm: async (name) => {
+        if (!name) return;
+        try {
+          await request(`/teams/${team.id}`, token, organizationId, {
+            method: "PATCH",
+            body: JSON.stringify({ name }),
+          });
+          await loadWorkspaceSettings();
+          setSuccess("Team renamed.");
+        } catch (reason) {
+          setError(reason instanceof Error ? reason.message : "Could not rename team.");
+        }
+      },
+    });
   }
 
   async function addTeamMember(teamId: string, userId: string) {
@@ -609,14 +701,22 @@ export default function Home() {
   }
 
   async function deleteLabel(label: Label) {
-    if (!window.confirm(`Delete the "${label.name}" label from all tasks?`)) return;
-    try {
-      await request(`/labels/${label.id}`, token, organizationId, { method: "DELETE" });
-      await loadWorkspaceSettings();
-      await reload();
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not delete label.");
-    }
+    setDialog({
+      title: "Delete task label",
+      description: `Delete "${label.name}" and remove it from all tasks?`,
+      confirmLabel: "Delete label",
+      destructive: true,
+      onConfirm: async () => {
+        try {
+          await request(`/labels/${label.id}`, token, organizationId, { method: "DELETE" });
+          await loadWorkspaceSettings();
+          await reload();
+          setSuccess("Task label deleted.");
+        } catch (reason) {
+          setError(reason instanceof Error ? reason.message : "Could not delete label.");
+        }
+      },
+    });
   }
 
   async function createTask(event: FormEvent<HTMLFormElement>) {
@@ -640,6 +740,7 @@ export default function Home() {
       });
       await reload();
       setShowTaskForm(false);
+      setSuccess("Work item created.");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not create task.");
     } finally {
@@ -734,6 +835,7 @@ export default function Home() {
       setTaskComments((previous) => [...previous, result.comment]);
       formElement.reset();
       await reload();
+      setSuccess("Comment added.");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not add comment.");
     }
@@ -755,13 +857,21 @@ export default function Home() {
   }
 
   async function deleteComment(comment: Comment) {
-    if (!window.confirm("Delete this comment?")) return;
-    try {
-      await request(`/comments/${comment.id}`, token, organizationId, { method: "DELETE" });
-      setTaskComments((previous) => previous.filter((item) => item.id !== comment.id));
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not delete comment.");
-    }
+    setDialog({
+      title: "Delete comment",
+      description: "This comment will be permanently removed.",
+      confirmLabel: "Delete comment",
+      destructive: true,
+      onConfirm: async () => {
+        try {
+          await request(`/comments/${comment.id}`, token, organizationId, { method: "DELETE" });
+          setTaskComments((previous) => previous.filter((item) => item.id !== comment.id));
+          setSuccess("Comment deleted.");
+        } catch (reason) {
+          setError(reason instanceof Error ? reason.message : "Could not delete comment.");
+        }
+      },
+    });
   }
 
   async function saveTask(event: FormEvent<HTMLFormElement>) {
@@ -777,6 +887,7 @@ export default function Home() {
       assigneeId: values.assigneeId || null,
       labelIds: form.getAll("labelIds").map(String),
     };
+    setBusy(true);
     try {
       const result = await request<{ task: Task }>(`/tasks/${selectedTask.id}`, token, organizationId, {
         method: "PATCH",
@@ -785,20 +896,31 @@ export default function Home() {
       setSelectedTask(result.task);
       setEditingTask(false);
       await reload();
+      setSuccess("Work item updated.");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not update task.");
+    } finally {
+      setBusy(false);
     }
   }
 
   async function deleteTask(task: Task) {
-    if (!window.confirm(`Delete "${task.title}"? This cannot be undone.`)) return;
-    try {
-      await request(`/tasks/${task.id}`, token, organizationId, { method: "DELETE" });
-      setSelectedTask(null);
-      await reload();
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not delete task.");
-    }
+    setDialog({
+      title: "Delete work item",
+      description: `Delete "${task.title}"? This cannot be undone.`,
+      confirmLabel: "Delete item",
+      destructive: true,
+      onConfirm: async () => {
+        try {
+          await request(`/tasks/${task.id}`, token, organizationId, { method: "DELETE" });
+          setSelectedTask(null);
+          await reload();
+          setSuccess("Work item deleted.");
+        } catch (reason) {
+          setError(reason instanceof Error ? reason.message : "Could not delete task.");
+        }
+      },
+    });
   }
 
   if (loading) return <main className="loading-screen"><div className="brand-mark">n</div><span>Opening your projects…</span></main>;
@@ -810,9 +932,9 @@ export default function Home() {
           <div className="brand brand-light"><span className="brand-mark">n</span><span>northstar</span></div>
           <div className="auth-quote">
             <div className="quote-stars">✳</div>
-            <h1>Great software starts with a clear path from idea to release.</h1>
-            <p>One calm place for developers to plan, build, and ship together.</p>
-            <div className="quote-bottom"><span className="avatar avatar-lavender">AM</span><span><b>Alex Morgan</b><small>Developer · Northstar Studio</small></span></div>
+            <h1>Turn a team's ideas into a clear path to release.</h1>
+            <p>Organize software work, share progress, and keep the next step visible.</p>
+            <div className="quote-bottom"><span className="avatar avatar-lavender">N</span><span><b>Northstar</b><small>Project planning for software teams</small></span></div>
           </div>
           <span className="aside-foot">A little more clarity, every day.</span>
         </div>
@@ -886,6 +1008,7 @@ export default function Home() {
         </header>
         <div className="content">
           {error && <div className="toast-error" role="alert">{error}<button onClick={() => setError("")} aria-label="Dismiss error">×</button></div>}
+          {success && <div className="toast-success" role="status">{success}<button onClick={() => setSuccess("")} aria-label="Dismiss success message">×</button></div>}
           {!selectedProject ? (
             <div className="welcome-panel"><div className="welcome-spark">✳</div><p className="eyebrow">BUILT FOR DEVELOPERS</p><h1>Start with one good project.</h1><p>Create a project to plan features, track issues, and keep your next release moving.</p>{canEdit && <button className="button button-primary" onClick={() => setShowProjectForm(true)}>Create a project <span>→</span></button>}</div>
           ) : (
@@ -941,91 +1064,104 @@ export default function Home() {
                   <label className="filter-control"><select aria-label="Filter by assignee" value={assigneeFilter} onChange={(event) => setAssigneeFilter(event.target.value)}><option value="">All assignees</option>{members.map((member) => <option key={member.user.id} value={member.user.id}>{member.user.name}</option>)}</select></label>
                   <label className="filter-control"><select aria-label="Filter by label" value={labelFilter} onChange={(event) => setLabelFilter(event.target.value)}><option value="">All labels</option>{labels.map((label) => <option key={label.id} value={label.id}>{label.name}</option>)}</select></label>
                   <label className="filter-control"><select aria-label="Filter by due date" value={taskFilterDue} onChange={(event) => setTaskFilterDue(event.target.value)}><option value="ALL">All due dates</option><option value="OVERDUE">Overdue</option><option value="UPCOMING">Due in 7 days</option><option value="NONE">No due date</option></select></label>
+                  {hasActiveFilters && <button className="filter-clear" onClick={() => {
+                    setQuery("");
+                    setTypeFilter("ALL");
+                    setPriorityFilter("ALL");
+                    setAssigneeFilter("");
+                    setLabelFilter("");
+                    setTaskFilterDue("ALL");
+                  }}>Clear filters</button>}
                 </div>
               </div>
-              {viewMode === "board" ? <div className="board-scroll">
-                <div className="board-grid">
-                  {visibleColumns.map((column) => <section key={column.id} className="board-column" aria-label={`${column.name}, ${column.tasks.length} tasks`}>
-                    <div className="column-heading"><span className={`column-dot dot-${column.name.toLowerCase().replace(/\s+/g, "-")}`} /><h2>{column.name}</h2><span className="column-count">{column.tasks.length}</span>{canEdit && <div className="column-more-actions"><button className="column-more" aria-label={`Rename ${column.name}`} onClick={() => void renameColumn(column)}>✎</button><button className="column-more" aria-label={`Move ${column.name} left`} onClick={() => void reorderColumn(column, -1)}>‹</button><button className="column-more" aria-label={`Move ${column.name} right`} onClick={() => void reorderColumn(column, 1)}>›</button><button className="column-more" aria-label={`Delete ${column.name}`} onClick={() => void deleteColumn(column)}>×</button></div>}</div>
-                    <div className="task-list" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { if (event.target === event.currentTarget && draggedTask) { void moveTask(draggedTask, column); setDraggedTask(null); } }}>
-                      {column.tasks.map((task, taskIndex) => <article className={`task-card ${draggedTask?.id === task.id ? "is-dragging" : ""}`} key={task.id} tabIndex={0} draggable={canEdit} onDragStart={(event) => { setDraggedTask(task); event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", task.id); }} onDragEnd={() => setDraggedTask(null)} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); event.stopPropagation(); const position = columns.find((item) => item.id === column.id)?.tasks.findIndex((item) => item.id === task.id) ?? taskIndex; if (draggedTask && draggedTask.id !== task.id) void moveTask(draggedTask, column, position); setDraggedTask(null); }} onClick={() => void openTask(task)} onKeyDown={(event) => { if ((event.key === "Enter" || event.key === " ") && event.target === event.currentTarget) { event.preventDefault(); void openTask(task); } }}>
-                        <div className="task-card-top"><span className={`task-type task-type-${task.type.toLowerCase()}`}>{taskTypeLabels[task.type]}</span><span className={`priority priority-${task.priority.toLowerCase()}`}><i />{task.priority.toLowerCase()}</span><button className="task-menu" aria-label={`Open ${task.title}`}>···</button></div>
-                        <h3>{task.title}</h3>
-                        {task.description && <p className="task-description">{task.description}</p>}
-                        {task.acceptanceCriteria && <p className="task-criteria"><b>Done when:</b> {task.acceptanceCriteria}</p>}
-                        {task.pullRequestUrl && <a className="task-pr-link" href={task.pullRequestUrl} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()}>Open pull request / merge request ↗</a>}
-                        <div className="task-meta">
-                          {task.dueAt ? <span className={overdueTaskIds.has(task.id) ? "due-date due-date-overdue" : "due-date"}>◷ {prettyDate(task.dueAt)}{overdueTaskIds.has(task.id) ? " · overdue" : ""}</span> : <span />}
-                          <span className="task-meta-right">{task._count?.comments ? <span className="comment-count">▤ {task._count.comments}</span> : null}{task.assignee && <span className="avatar task-avatar avatar-lavender" title={task.assignee.name}>{initials(task.assignee.name)}</span>}</span>
-                        </div>
-                        {task.labels?.length ? <div className="task-labels">{task.labels.map(({ label }) => <span className="task-label" key={label.id} style={{ borderColor: label.color, color: label.color }}>{label.name}</span>)}</div> : null}
-                        {canEdit && <div className="card-move-actions" onClick={(event) => event.stopPropagation()}>{columns.filter((target) => target.id !== column.id).map((target) => <button key={target.id} onClick={() => void moveTask(task, target)} title={`Move to ${target.name}`}>→ {target.name}</button>)}</div>}
-                      </article>)}
-                      {!column.tasks.length && <div className="column-empty">{query || typeFilter !== "ALL" || priorityFilter !== "ALL" || assigneeFilter || labelFilter || taskFilterDue !== "ALL" ? "No matching tasks" : "Nothing here yet"}</div>}
-                    </div>
-                    {canEdit && <button className="add-task-inline" onClick={() => setShowTaskForm(true)}>＋ Add a task</button>}
-                  </section>)}
-                  {canEdit && <button className="add-column-button" title="Add a column" onClick={() => void addColumn()}>＋</button>}
-                </div>
-              </div> : <div className="task-table-wrap"><table className="task-table"><thead><tr><th>Task</th><th>Type</th><th>Status</th><th>Priority</th><th>Assignee</th><th>Due</th><th>Labels</th></tr></thead><tbody>{listTasks.map((task) => <tr key={task.id} tabIndex={0} onClick={() => void openTask(task)} onKeyDown={(event) => { if (event.key === "Enter") void openTask(task); }}><td><b>{task.title}</b><small>{task.description}</small></td><td><span className={`task-type task-type-${task.type.toLowerCase()}`}>{taskTypeLabels[task.type]}</span></td><td>{task.column?.name ?? "—"}</td><td><span className={`priority priority-${task.priority.toLowerCase()}`}>{task.priority.toLowerCase()}</span></td><td>{task.assignee?.name ?? "Unassigned"}</td><td>{task.dueAt ? <span className={overdueTaskIds.has(task.id) ? "due-date due-date-overdue" : "due-date"}>{prettyDate(task.dueAt)}{overdueTaskIds.has(task.id) ? " · overdue" : ""}</span> : "—"}</td><td>{task.labels?.map(({ label }) => label.name).join(", ") || "—"}</td></tr>)}</tbody></table>{listLoading && <p className="muted list-footer">Loading tasks…</p>}{!listLoading && !listTasks.length && <p className="muted list-footer">No tasks match these filters.</p>}{nextTaskCursor && <button className="button button-quiet list-footer" disabled={listLoading} onClick={() => void loadTaskPage(nextTaskCursor)}>Load more</button>}</div>}
+              {viewMode === "board" ? (
+                <ProjectBoard
+                  columns={visibleColumns}
+                  allColumns={columns}
+                  canEdit={canEdit}
+                  draggedTask={draggedTask}
+                  overdueTaskIds={overdueTaskIds}
+                  hasActiveFilters={hasActiveFilters}
+                  onDragStart={setDraggedTask}
+                  onDragEnd={() => setDraggedTask(null)}
+                  onMove={(task, column, position) => void moveTask(task, column, position)}
+                  onOpenTask={(task) => void openTask(task)}
+                  onAddTask={() => setShowTaskForm(true)}
+                  onAddColumn={() => void addColumn()}
+                  onRenameColumn={(column) => void renameColumn(column)}
+                  onReorderColumn={(column, direction) => void reorderColumn(column, direction)}
+                  onDeleteColumn={(column) => void deleteColumn(column)}
+                />
+              ) : (
+                <TaskList
+                  tasks={listTasks}
+                  loading={listLoading}
+                  nextCursor={nextTaskCursor}
+                  isOverdue={(task) => overdueTaskIds.has(task.id)}
+                  onOpenTask={(task) => void openTask(task)}
+                  onLoadMore={() => { if (nextTaskCursor) void loadTaskPage(nextTaskCursor); }}
+                />
+              )}
             </>
           )}
         </div>
         {showActivity && <aside className="activity-drawer"><div className="drawer-heading"><div><p className="eyebrow">WHAT'S MOVING</p><h2>Recent activity</h2></div><button className="icon-button" onClick={() => setShowActivity(false)} aria-label="Close activity">×</button></div><div className="activity-list">{activities.map((activity) => <div className="activity-row" key={activity.id}><span className="activity-dot" /><div><p><b>{activity.action}</b> {activity.entityType}{activity.details.title ? ` · ${activity.details.title}` : ""}</p><small>{new Date(activity.createdAt).toLocaleString()}</small></div></div>)}{!activities.length && <p className="muted">Activity will show up here as your team works.</p>}</div></aside>}
       </section>
 
-      {showWorkspaceSettings && <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setShowWorkspaceSettings(false)}><section className="modal workspace-settings-modal" role="dialog" aria-modal="true" aria-labelledby="workspace-settings-title"><button className="modal-close" onClick={() => setShowWorkspaceSettings(false)} aria-label="Close dialog">×</button><div className="eyebrow">WORKSPACE</div><h2 id="workspace-settings-title">People, teams & labels</h2><div className="settings-section"><h3>Members <span>{members.length}</span></h3><div className="settings-list">{members.map((member) => <div className="settings-row" key={member.id}><span className="avatar task-avatar avatar-lavender">{initials(member.user.name)}</span><span className="settings-row-copy"><b>{member.user.name}</b><small>{member.user.email}</small></span><span>{member.role}</span>{canManageMembers && member.role !== "OWNER" && <><select aria-label={`Role for ${member.user.name}`} value={member.role} onChange={(event) => void changeMemberRole(member, event.target.value)}><option value="MEMBER">Member</option><option value="VIEWER">Viewer</option>{activeOrganization?.role === "OWNER" && <option value="ADMIN">Admin</option>}</select><button className="button button-quiet" onClick={() => void removeMember(member)}>Remove</button></>}</div>)}{!members.length && <p className="muted">No members found.</p>}</div></div>{canManageMembers && <div className="settings-section"><h3>Invite a member</h3><form className="inline-form" onSubmit={saveInvitation}><input name="email" type="email" placeholder="name@company.com" required /><select name="role" defaultValue="MEMBER"><option value="MEMBER">Member</option><option value="VIEWER">Viewer</option>{activeOrganization?.role === "OWNER" && <option value="ADMIN">Admin</option>}</select><button className="button button-primary">Create invite link</button></form>{inviteUrl && <div className="invite-link"><input aria-label="Invitation link" readOnly value={inviteUrl} /><button className="button button-quiet" onClick={() => void navigator.clipboard.writeText(inviteUrl).catch(() => setError("Could not copy invitation link."))}>Copy link</button></div>}<div className="settings-list">{invitations.map((invitation) => <div className="settings-row" key={invitation.id}><span className="settings-row-copy"><b>{invitation.email}</b><small>Expires {prettyDate(invitation.expiresAt)} · {invitation.role}</small></span><button className="button button-quiet" onClick={() => void revokeInvitation(invitation.id)}>Revoke</button></div>)}</div><p className="muted">Invitation links are shown once and are not emailed automatically.</p></div>}<div className="settings-section"><div className="settings-section-heading"><h3>Teams <span>{teams.length}</span></h3>{canEdit && <button className="button button-quiet" onClick={() => void createTeam()}>＋ Add team</button>}</div>{teams.map((team) => <div className="team-row" key={team.id}><div className="settings-section-heading"><b>{team.name}</b>{canEdit && <button className="button button-quiet" onClick={() => void renameTeam(team)}>Rename</button>}{canManageMembers && <button className="button button-quiet" onClick={() => void deleteTeam(team)}>Delete</button>}</div><div className="team-members">{team.members.map(({ user: teamUser }) => <span className="team-member-chip" key={teamUser.id}>{teamUser.name}{canManageMembers && <button aria-label={`Remove ${teamUser.name} from ${team.name}`} onClick={() => void removeTeamMember(team.id, teamUser.id)}>×</button>}</span>)}</div>{canManageMembers && <select aria-label={`Add member to ${team.name}`} defaultValue="" onChange={(event) => { void addTeamMember(team.id, event.target.value); event.currentTarget.value = ""; }}><option value="">Add workspace member…</option>{members.filter((member) => !team.members.some(({ user: teamUser }) => teamUser.id === member.user.id)).map((member) => <option key={member.user.id} value={member.user.id}>{member.user.name}</option>)}</select>}</div>)}{!teams.length && <p className="muted">Create teams to organize workspace members.</p>}</div><div className="settings-section"><div className="settings-section-heading"><h3>Task labels <span>{labels.length}</span></h3></div>{canEdit && <form className="inline-form" onSubmit={createLabel}><input name="name" placeholder="Label name" required maxLength={40} /><button className="button button-primary">Add label</button></form>}<div className="team-members">{labels.map((label) => <span className="task-label" key={label.id} style={{ borderColor: label.color, color: label.color }}>{label.name}{canEdit && <button aria-label={`Delete ${label.name} label`} onClick={() => void deleteLabel(label)}>×</button>}</span>)}</div></div><div className="modal-actions"><button className="button button-quiet" onClick={() => setShowWorkspaceSettings(false)}>Close</button></div></section></div>}
+      {showWorkspaceSettings && (
+        <WorkspaceSettingsDialog
+          members={members}
+          teams={teams}
+          labels={labels}
+          invitations={invitations}
+          inviteUrl={inviteUrl}
+          canEdit={canEdit}
+          canManageMembers={canManageMembers}
+          isOwner={activeOrganization?.role === "OWNER"}
+          onClose={() => setShowWorkspaceSettings(false)}
+          onSaveInvitation={(event) => void saveInvitation(event)}
+          onCopyInvite={() => void navigator.clipboard.writeText(inviteUrl).catch(() => setError("Could not copy invitation link."))}
+          onRevokeInvitation={(id) => void revokeInvitation(id)}
+          onChangeMemberRole={(member, role) => void changeMemberRole(member, role)}
+          onRemoveMember={(member) => void removeMember(member)}
+          onCreateTeam={() => void createTeam()}
+          onRenameTeam={(team) => void renameTeam(team)}
+          onDeleteTeam={(team) => void deleteTeam(team)}
+          onAddTeamMember={(teamId, userId) => void addTeamMember(teamId, userId)}
+          onRemoveTeamMember={(teamId, userId) => void removeTeamMember(teamId, userId)}
+          onCreateLabel={(event) => void createLabel(event)}
+          onDeleteLabel={(label) => void deleteLabel(label)}
+        />
+      )}
 
       {showTaskForm && <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setShowTaskForm(false)}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="task-modal-title"><button className="modal-close" onClick={() => setShowTaskForm(false)} aria-label="Close dialog">×</button><div className="eyebrow">A NEW NEXT STEP</div><h2 id="task-modal-title">Add work to the team backlog</h2><p className="muted">Capture the change, bug, or technical investment your team needs to deliver.</p><form className="stack-form" onSubmit={createTask}><label>Work item<input name="title" placeholder="What needs to get done?" required maxLength={180} autoFocus /></label><label>Type<select name="type" defaultValue="FEATURE"><option value="FEATURE">Feature</option><option value="BUG">Bug</option><option value="CHORE">Chore</option><option value="DOCS">Documentation</option><option value="SPIKE">Technical investigation</option></select></label><label>Description<textarea name="description" rows={3} placeholder="Context, technical notes, and relevant behavior." maxLength={5000} /></label><label>Acceptance criteria<textarea name="acceptanceCriteria" rows={2} placeholder="What must be true before this work is done?" maxLength={2000} /></label><label>Pull request / merge request URL<input name="pullRequestUrl" type="url" placeholder="https://github.com/company/repository/pull/123" /></label><label>Board column<select name="columnId" defaultValue={columns[0]?.id}>{columns.map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}</select></label><label>Priority<select name="priority" defaultValue="MEDIUM"><option value="LOW">Low</option><option value="MEDIUM">Medium</option><option value="HIGH">High</option><option value="URGENT">Urgent</option></select></label><label>Assignee<select name="assigneeId" defaultValue=""><option value="">Unassigned</option>{members.map((member) => <option key={member.user.id} value={member.user.id}>{member.user.name}</option>)}</select></label><label>Due date<input type="date" name="dueDate" /></label>{labels.length > 0 && <fieldset className="choice-list"><legend>Labels</legend>{labels.map((label) => <label key={label.id}><input type="checkbox" name="labelIds" value={label.id} />{label.name}</label>)}</fieldset>}<div className="modal-actions"><button type="button" className="button button-quiet" onClick={() => setShowTaskForm(false)}>Cancel</button><button className="button button-primary" disabled={busy}>{busy ? "Adding…" : "Add work item"}</button></div></form></section></div>}
       {showProjectForm && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) { setShowProjectForm(false); setEditingProject(null); } }}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="project-modal-title"><button className="modal-close" onClick={() => { setShowProjectForm(false); setEditingProject(null); }} aria-label="Close dialog">×</button><div className="eyebrow">SOFTWARE DELIVERY</div><h2 id="project-modal-title">{editingProject ? "Edit technical project" : "Set up a technical project"}</h2><p className="muted">Give the team the repository and stack context they need to collaborate.</p><form className="stack-form" onSubmit={createProject}><label>Project name<input name="name" defaultValue={editingProject?.name ?? ""} placeholder="Platform API" required minLength={2} maxLength={100} autoFocus /></label><label>Project goal / description<textarea name="description" rows={3} defaultValue={editingProject?.description ?? ""} placeholder="What is the team building and why?" maxLength={1000} /></label><label>Repository URL<input name="repositoryUrl" type="url" defaultValue={editingProject?.repositoryUrl ?? ""} placeholder="https://github.com/company/repository" /></label><label>Technology stack<input name="techStack" defaultValue={editingProject?.techStack.join(", ") ?? ""} placeholder="TypeScript, PostgreSQL, Docker" /><small>Separate technologies with commas.</small></label><input type="hidden" name="color" value={editingProject?.color ?? "#635bff"} /><div className="modal-actions"><button type="button" className="button button-quiet" onClick={() => { setShowProjectForm(false); setEditingProject(null); }}>Cancel</button><button className="button button-primary" disabled={busy}>{busy ? "Saving…" : editingProject ? "Save project" : "Create project"}</button></div></form></section></div>}
       {selectedTask && (
-        <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setSelectedTask(null)}>
-          <section className="modal task-detail-modal" role="dialog" aria-modal="true" aria-labelledby="task-detail-title">
-            <button className="modal-close" onClick={() => { setSelectedTask(null); setEditingTask(false); }} aria-label="Close dialog">×</button>
-            {editingTask ? (
-              <>
-                <div className="eyebrow">KEEP IT MOVING</div>
-                <h2 id="task-detail-title">Edit work item</h2>
-                <form className="stack-form" onSubmit={saveTask}>
-                  <label>Title<input name="title" defaultValue={selectedTask.title} required maxLength={180} /></label>
-                  <label>Type<select name="type" defaultValue={selectedTask.type}><option value="FEATURE">Feature</option><option value="BUG">Bug</option><option value="CHORE">Chore</option><option value="DOCS">Documentation</option><option value="SPIKE">Technical investigation</option></select></label>
-                  <label>Description<textarea name="description" rows={3} defaultValue={selectedTask.description} maxLength={5000} /></label>
-                  <label>Acceptance criteria<textarea name="acceptanceCriteria" rows={2} defaultValue={selectedTask.acceptanceCriteria} maxLength={2000} /></label>
-                  <label>Pull request / merge request URL<input name="pullRequestUrl" type="url" defaultValue={selectedTask.pullRequestUrl ?? ""} placeholder="https://github.com/company/repository/pull/123" /></label>
-                  <label>Priority<select name="priority" defaultValue={selectedTask.priority}><option value="LOW">Low</option><option value="MEDIUM">Medium</option><option value="HIGH">High</option><option value="URGENT">Urgent</option></select></label>
-                  <label>Assignee<select name="assigneeId" defaultValue={selectedTask.assignee?.id ?? ""}><option value="">Unassigned</option>{members.map((member) => <option key={member.user.id} value={member.user.id}>{member.user.name}</option>)}</select></label>
-                  <label>Due date<input type="date" name="dueDate" defaultValue={dateInputValue(selectedTask.dueAt)} /></label>
-                  {labels.length > 0 && <fieldset className="choice-list"><legend>Labels</legend>{labels.map((label) => <label key={label.id}><input type="checkbox" name="labelIds" value={label.id} defaultChecked={selectedTask.labels?.some((item) => item.label.id === label.id)} />{label.name}</label>)}</fieldset>}
-                  <div className="modal-actions"><button type="button" className="button button-quiet" onClick={() => setEditingTask(false)}>Cancel</button><button className="button button-primary">Save changes</button></div>
-                </form>
-              </>
-            ) : (
-              <>
-                <div className="task-detail-type-row">
-                  <span className={`task-type task-type-${selectedTask.type.toLowerCase()}`}>{taskTypeLabels[selectedTask.type]}</span>
-                  <span className={`priority priority-${selectedTask.priority.toLowerCase()}`}><i />{selectedTask.priority.toLowerCase()}</span>
-                </div>
-                <h2 id="task-detail-title">{selectedTask.title}</h2>
-                <p className="task-detail-description">{selectedTask.description || "No technical notes yet."}</p>
-                {selectedTask.acceptanceCriteria && <div className="detail-section"><h3>Acceptance criteria</h3><p className="task-detail-description">{selectedTask.acceptanceCriteria}</p></div>}
-                {selectedTask.pullRequestUrl && <a className="task-detail-pr" href={selectedTask.pullRequestUrl} target="_blank" rel="noreferrer">Open pull request / merge request ↗</a>}
-                {canEdit && <button className="button button-quiet task-edit-button" onClick={() => setEditingTask(true)}>Edit work item</button>}
-                <div className="detail-section">
-                  <h3>Files <span>{taskAttachments.length}</span></h3>
-                  <div className="attachment-list">{taskAttachments.map((attachment) => <button className="attachment-item" key={attachment.id} onClick={() => void downloadAttachment(attachment)}><span className="attachment-icon">↧</span><span><b>{attachment.name}</b><small>{Math.max(1, Math.round(attachment.size / 1024))} KB · {new Date(attachment.createdAt).toLocaleDateString()}</small></span><span className="attachment-download">Download</span></button>)}{!taskAttachments.length && <p className="muted attachment-empty">No files attached.</p>}</div>
-                  {canEdit && <label className="upload-button">＋ Attach a file<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadAttachment(file); event.currentTarget.value = ""; }} /></label>}
-                </div>
-                <div className="detail-section">
-                  <h3>Comments <span>{taskComments.length}</span></h3>
-                  <div className="comment-list">{taskComments.map((comment) => <div className="comment-row" key={comment.id}><span className="avatar comment-avatar avatar-lavender">{initials(comment.author.name)}</span><div className="comment-content"><b>{comment.author.name}</b><small>{new Date(comment.createdAt).toLocaleString()}</small>{editingCommentId === comment.id ? <form className="stack-form" onSubmit={(event) => void saveComment(event, comment)}><textarea name="body" defaultValue={comment.body} maxLength={4000} required rows={2} /><label>Mention members<select name="mentionIds" multiple defaultValue={comment.mentions?.map((mention) => mention.user.id) ?? []}>{members.map((member) => <option key={member.user.id} value={member.user.id}>{member.user.name}</option>)}</select></label><div className="modal-actions"><button type="button" className="button button-quiet" onClick={() => setEditingCommentId("")}>Cancel</button><button className="button button-primary">Save</button></div></form> : <><p>{comment.body}</p>{comment.mentions?.length ? <small>Mentions: {comment.mentions.map((mention) => mention.user.name).join(", ")}</small> : null}{canEdit && (comment.author.id === user.id || canManageMembers) && <div className="comment-actions"><button onClick={() => setEditingCommentId(comment.id)}>Edit</button><button onClick={() => void deleteComment(comment)}>Delete</button></div>}</>}</div></div>)}{!taskComments.length && <p className="muted">Start the conversation with a helpful update.</p>}</div>
-                  {canEdit && <form className="comment-form" onSubmit={addComment}><textarea name="body" placeholder="Write a technical update…" maxLength={4000} required rows={2} /><label>Mention teammates<select name="mentionIds" multiple>{members.map((member) => <option key={member.user.id} value={member.user.id}>{member.user.name}</option>)}</select></label><button className="button button-primary">Send</button></form>}
-                </div>
-                {canEdit && <div className="delete-row"><span>Need to remove this work item?</span><button onClick={() => void deleteTask(selectedTask)}>Delete item</button></div>}
-              </>
-            )}
-          </section>
-        </div>
+        <TaskDetailsDialog
+          task={selectedTask}
+          editing={editingTask}
+          editingCommentId={editingCommentId}
+          comments={taskComments}
+          attachments={taskAttachments}
+          members={members}
+          labels={labels}
+          currentUser={user}
+          canEdit={canEdit}
+          canManageMembers={canManageMembers}
+          busy={busy}
+          onClose={() => { setSelectedTask(null); setEditingTask(false); }}
+          onSetEditing={setEditingTask}
+          onSaveTask={(event) => void saveTask(event)}
+          onUploadAttachment={(file) => void uploadAttachment(file)}
+          onDownloadAttachment={(attachment) => void downloadAttachment(attachment)}
+          onAddComment={(event) => void addComment(event)}
+          onSaveComment={(event, comment) => void saveComment(event, comment)}
+          onSetEditingComment={setEditingCommentId}
+          onDeleteComment={(comment) => void deleteComment(comment)}
+          onDeleteTask={(task) => void deleteTask(task)}
+        />
       )}
+      <CommandDialog dialog={dialog} onClose={() => setDialog(null)} />
     </main>
   );
 }

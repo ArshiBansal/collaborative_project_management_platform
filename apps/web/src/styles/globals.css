@@ -52,11 +52,15 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .button-wide { width: 100%; height: 47px; margin-top: 4px; }
 .button-quiet { background: #fff; border-color: var(--line); color: #66677b; }
 .button-quiet:hover { background: #f8f8fb; }
+.button-danger { background: #b94a54; color: #fff; }
+.button-danger:hover { background: #a63e48; }
 .auth-switch { text-align: center; margin-top: 24px; color: #85869a; font-size: 12px; }
 .auth-switch button { background: none; border: 0; color: var(--violet); font-weight: 700; cursor: pointer; }
 .auth-trust { text-align: center; margin-top: 55px; color: #9698a8; font-size: 11px; }
 .auth-trust span { color: #a399ed; margin-right: 5px; }
 .error-banner, .toast-error { border-radius: 8px; padding: 11px 13px; color: #a53d4b; background: #fff0f1; font-size: 12px; }
+.toast-success { position: fixed; top: 76px; right: 26px; z-index: 5; border: 1px solid #d6efe2; border-radius: 8px; padding: 11px 13px; color: #26714f; background: #effaf4; font-size: 12px; box-shadow: 0 8px 30px #2929491a; }
+.toast-success button { border: 0; background: none; color: inherit; font-size: 18px; margin-left: 12px; cursor: pointer; }
 
 .app-shell { display: flex; min-height: 100vh; }
 .sidebar { width: 250px; flex: 0 0 250px; min-height: 100vh; background: #fff; border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 23px 15px 15px; }
@@ -144,6 +148,8 @@ kbd { color: #a5a4b2; background: #f7f7fa; border: 1px solid #eeeef2; padding: 2
 .project-overview-actions .button { height: 36px; font-size: 11px; }
 .plus { font-size: 16px; font-weight: 400; }
 .more-button { border: 1px solid #ededf2; font-weight: 700; letter-spacing: 1px; }
+.filter-clear { min-height: 30px; border: 0; background: transparent; color: #6258c8; padding: 0 5px; font-size: 10px; font-weight: 600; cursor: pointer; }
+.filter-clear:hover { text-decoration: underline; }
 .project-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0 0 21px; }
 .stat-card { min-width: 0; min-height: 112px; padding: 14px 16px; border: 1px solid #eae9f1; border-radius: 10px; background: #fff; box-shadow: 0 2px 6px #25254504; }
 .stat-card-heading { display: flex; align-items: center; justify-content: space-between; color: #9999a8; font-size: 9px; font-weight: 700; letter-spacing: .9px; }
@@ -238,6 +244,9 @@ kbd { color: #a5a4b2; background: #f7f7fa; border: 1px solid #eeeef2; padding: 2
 .modal .stack-form { margin-top: 20px; }
 .modal-close { position: absolute; top: 16px; right: 17px; border: 0; background: transparent; color: #9a9aaa; font-size: 24px; cursor: pointer; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 4px; }
+.command-dialog { width: min(100%, 430px); }
+.command-dialog h2 { padding-right: 20px; }
+.command-dialog .stack-form { margin-top: 20px; }
 .task-detail-modal { width: min(100%, 560px); }
 .task-detail-type-row { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 .task-detail-modal > h2 { padding-right: 20px; }
@@ -364,14 +373,17 @@ kbd { color: #a5a4b2; background: #f7f7fa; border: 1px solid #eeeef2; padding: 2
   .stat-card { min-height: 101px; padding: 11px; }
   .stat-card > strong { font-size: 21px; }
   .stat-card > small { font-size: 9px; }
-  .board-toolbar { height: 43px; }
-  .view-tabs, .toolbar-right { gap: 10px; }
+  .board-toolbar { height: auto; align-items: stretch; flex-direction: column; padding: 6px 0; gap: 4px; }
+  .view-tabs { height: auto; max-width: 100%; overflow-x: auto; gap: 10px; }
+  .toolbar-right { height: auto; flex-wrap: wrap; justify-content: flex-start; gap: 7px; }
   .view-tab { font-size: 10px; }
   .board-total { display: none; }
   .filter-control { padding: 0 5px; }
   .filter-control select { max-width: 98px; }
   .board-scroll { margin: 0 -14px; padding-left: 14px; padding-right: 14px; }
   .activity-drawer { top: 57px; }
+  .toast-success { top: 66px; right: 12px; left: 70px; }
+  .toast-error { right: 12px; left: 70px; }
   .settings-row { flex-wrap: wrap; }
   .settings-row-copy { flex-basis: calc(100% - 45px); }
   .inline-form, .invite-link { flex-wrap: wrap; }

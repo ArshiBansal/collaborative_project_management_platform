@@ -18,6 +18,8 @@ import { env } from "./config/env.js";
 import { prisma } from "./config/database.js";
 import { canRead, canWrite, createRefreshToken, hashRefreshToken, rotateRefreshSession } from "./middleware/security.js";
 import { isMalformedJsonError } from "./middleware/request-errors.js";
+import { logError } from "./middleware/logger.js";
+import { createHealthRouter } from "./routes/health.js";
 import { acceptInvitationSchema, loginSchema, registerSchema } from "./modules/auth/schemas.js";
 import { boardSchema, columnOrderSchema, columnSchema } from "./modules/boards/schemas.js";
 import { commentWriteSchema } from "./modules/comments/schemas.js";
@@ -43,11 +45,13 @@ const uploadDirectory = new URL("../uploads/", import.meta.url);
 const uploadPath = fileURLToPath(uploadDirectory);
 const attachmentTypes = new Set(["image/jpeg", "image/png", "image/webp", "application/pdf"]);
 const io = createRealtimeServer(httpServer, prisma, accessSecret, appOrigin);
+const authRouter = express.Router();
 
 type RequestContext = {
   auth?: { userId: string; email: string };
   organizationId?: string;
   memberRole?: MemberRole;
+  requestId?: string;
 };
 type ContextRequest = ExpressRequest & RequestContext;
 type ApiRequest = ExpressRequest<Record<string, string>> & RequestContext;
@@ -55,6 +59,12 @@ type ApiRequest = ExpressRequest<Record<string, string>> & RequestContext;
 app.disable("x-powered-by");
 app.use(helmet());
 app.use(cors({ origin: appOrigin, credentials: true }));
+app.use((req, res, next) => {
+  const requestId = randomUUID();
+  (req as ContextRequest).requestId = requestId;
+  res.setHeader("X-Request-Id", requestId);
+  next();
+});
 app.use("/api", (_req, res, next) => {
   res.setHeader("Cache-Control", "no-store");
   next();
@@ -191,9 +201,9 @@ function validAttachmentSignature(type: string, buffer: Buffer): boolean {
   return false;
 }
 
-app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
+app.use("/api", createHealthRouter(prisma));
 
-app.post("/api/auth/register", asyncRoute(async (req, res) => {
+authRouter.post("/register", asyncRoute(async (req, res) => {
   const input = registerSchema.parse(req.body);
   const email = input.email.toLowerCase();
   const invitation = input.invitationToken
@@ -277,7 +287,7 @@ app.post("/api/auth/register", asyncRoute(async (req, res) => {
   });
 }));
 
-app.post("/api/auth/login", asyncRoute(async (req, res) => {
+authRouter.post("/login", asyncRoute(async (req, res) => {
   const input = loginSchema.parse(req.body);
   const user = await prisma.user.findUnique({
     where: { email: input.email.toLowerCase() },
@@ -298,7 +308,7 @@ app.post("/api/auth/login", asyncRoute(async (req, res) => {
   });
 }));
 
-app.post("/api/auth/refresh", asyncRoute(async (req, res) => {
+authRouter.post("/refresh", asyncRoute(async (req, res) => {
   const currentToken = req.cookies[refreshCookie];
   if (!currentToken) throw new HttpError(401, "Sign in to continue.");
   const tokenHash = hashRefreshToken(currentToken);
@@ -338,7 +348,7 @@ app.post("/api/auth/refresh", asyncRoute(async (req, res) => {
   res.json({ accessToken: issueAccessToken(session.user) });
 }));
 
-app.post("/api/auth/logout", asyncRoute(async (req, res) => {
+authRouter.post("/logout", asyncRoute(async (req, res) => {
   const token = req.cookies[refreshCookie];
   if (token) {
     await prisma.refreshSession.updateMany({
@@ -350,7 +360,7 @@ app.post("/api/auth/logout", asyncRoute(async (req, res) => {
   res.status(204).end();
 }));
 
-app.get("/api/auth/me", requireAuth, asyncRoute(async (req, res) => {
+authRouter.get("/me", requireAuth, asyncRoute(async (req, res) => {
   const user = await prisma.user.findUnique({
     where: { id: req.auth!.userId },
     select: {
@@ -365,7 +375,7 @@ app.get("/api/auth/me", requireAuth, asyncRoute(async (req, res) => {
   });
 }));
 
-app.post("/api/auth/invitations/accept", requireAuth, asyncRoute(async (req, res) => {
+authRouter.post("/invitations/accept", requireAuth, asyncRoute(async (req, res) => {
   const { token } = acceptInvitationSchema.parse(req.body);
   const invitation = await prisma.invitation.findUnique({
     where: { tokenHash: hashRefreshToken(token) },
@@ -418,9 +428,12 @@ app.post("/api/auth/invitations/accept", requireAuth, asyncRoute(async (req, res
   res.json({ organization: result });
 }));
 
-app.use("/api", requireAuth, requireOrganization);
+app.use("/api/auth", authRouter);
+const workspaceRouter = express.Router();
+workspaceRouter.use("/api", requireAuth, requireOrganization);
+app.use(workspaceRouter);
 
-app.get("/api/projects", asyncRoute(async (req, res) => {
+workspaceRouter.get("/api/projects", asyncRoute(async (req, res) => {
   const projects = await prisma.project.findMany({
     where: { organizationId: req.organizationId },
     include: {
@@ -432,7 +445,7 @@ app.get("/api/projects", asyncRoute(async (req, res) => {
   res.json({ projects });
 }));
 
-app.patch("/api/projects/:projectId", asyncRoute(async (req, res) => {
+workspaceRouter.patch("/api/projects/:projectId", asyncRoute(async (req, res) => {
   requireWrite(req);
   const input = projectSchema.partial().parse(req.body);
   const project = await prisma.project.findFirst({
@@ -454,7 +467,7 @@ app.patch("/api/projects/:projectId", asyncRoute(async (req, res) => {
   res.json({ project: updated });
 }));
 
-app.delete("/api/projects/:projectId", asyncRoute(async (req, res) => {
+workspaceRouter.delete("/api/projects/:projectId", asyncRoute(async (req, res) => {
   requireMemberManagement(req);
   const project = await prisma.project.findFirst({
     where: { id: req.params.projectId, organizationId: req.organizationId },
@@ -478,14 +491,18 @@ app.delete("/api/projects/:projectId", asyncRoute(async (req, res) => {
   });
   for (const file of files) {
     await unlink(join(uploadPath, file.storageKey)).catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== "ENOENT") console.error("Could not remove deleted project attachment", error);
+      if (error.code !== "ENOENT") logError("project_attachment_cleanup_failed", {
+        requestId: req.requestId,
+        projectId: project.id,
+        errorName: error.name,
+      });
     });
   }
   notifyWorkspace(req.organizationId!, "project.deleted", project.id);
   res.status(204).end();
 }));
 
-app.patch("/api/projects/:projectId/board", asyncRoute(async (req, res) => {
+workspaceRouter.patch("/api/projects/:projectId/board", asyncRoute(async (req, res) => {
   requireWrite(req);
   const { name } = boardSchema.parse(req.body);
   const board = await prisma.board.findFirst({
@@ -498,7 +515,7 @@ app.patch("/api/projects/:projectId/board", asyncRoute(async (req, res) => {
   res.json({ board: updated });
 }));
 
-app.post("/api/projects/:projectId/columns", asyncRoute(async (req, res) => {
+workspaceRouter.post("/api/projects/:projectId/columns", asyncRoute(async (req, res) => {
   requireWrite(req);
   const { name } = columnSchema.parse(req.body);
   const board = await prisma.board.findFirst({
@@ -522,7 +539,7 @@ app.post("/api/projects/:projectId/columns", asyncRoute(async (req, res) => {
   res.status(201).json({ column });
 }));
 
-app.patch("/api/columns/:columnId", asyncRoute(async (req, res) => {
+workspaceRouter.patch("/api/columns/:columnId", asyncRoute(async (req, res) => {
   requireWrite(req);
   const { name } = columnSchema.parse(req.body);
   const column = await prisma.boardColumn.findFirst({
@@ -535,7 +552,7 @@ app.patch("/api/columns/:columnId", asyncRoute(async (req, res) => {
   res.json({ column: updated });
 }));
 
-app.post("/api/projects/:projectId/columns/reorder", asyncRoute(async (req, res) => {
+workspaceRouter.post("/api/projects/:projectId/columns/reorder", asyncRoute(async (req, res) => {
   requireWrite(req);
   const { columnIds } = columnOrderSchema.parse(req.body);
   const board = await prisma.board.findFirst({
@@ -557,7 +574,7 @@ app.post("/api/projects/:projectId/columns/reorder", asyncRoute(async (req, res)
   res.status(204).end();
 }));
 
-app.delete("/api/columns/:columnId", asyncRoute(async (req, res) => {
+workspaceRouter.delete("/api/columns/:columnId", asyncRoute(async (req, res) => {
   requireWrite(req);
   const column = await prisma.boardColumn.findFirst({
     where: { id: req.params.columnId, board: { project: { organizationId: req.organizationId } } },
@@ -583,7 +600,7 @@ app.delete("/api/columns/:columnId", asyncRoute(async (req, res) => {
   res.status(204).end();
 }));
 
-app.get("/api/members", asyncRoute(async (req, res) => {
+workspaceRouter.get("/api/members", asyncRoute(async (req, res) => {
   const members = await prisma.membership.findMany({
     where: { organizationId: req.organizationId },
     include: { user: { select: { id: true, name: true, email: true } } },
@@ -592,7 +609,7 @@ app.get("/api/members", asyncRoute(async (req, res) => {
   res.json({ members: members.map(({ id, role, joinedAt, user }) => ({ id, role, joinedAt, user })) });
 }));
 
-app.post("/api/members", asyncRoute(async (req, res) => {
+workspaceRouter.post("/api/members", asyncRoute(async (req, res) => {
   requireMemberManagement(req);
   const input = memberSchema.parse(req.body);
   if (input.role === "ADMIN" && req.memberRole !== "OWNER") {
@@ -629,7 +646,7 @@ app.post("/api/members", asyncRoute(async (req, res) => {
   notifyWorkspace(req.organizationId!, "member.added");
 }));
 
-app.patch("/api/members/:membershipId/role", asyncRoute(async (req, res) => {
+workspaceRouter.patch("/api/members/:membershipId/role", asyncRoute(async (req, res) => {
   requireMemberManagement(req);
   const { role } = z.object({ role: z.enum(["ADMIN", "MEMBER", "VIEWER"]) }).parse(req.body);
   const target = await prisma.membership.findFirst({
@@ -659,7 +676,7 @@ app.patch("/api/members/:membershipId/role", asyncRoute(async (req, res) => {
   res.json({ member });
 }));
 
-app.delete("/api/members/:membershipId", asyncRoute(async (req, res) => {
+workspaceRouter.delete("/api/members/:membershipId", asyncRoute(async (req, res) => {
   requireMemberManagement(req);
   const target = await prisma.membership.findFirst({
     where: { id: req.params.membershipId, organizationId: req.organizationId },
@@ -695,7 +712,7 @@ app.delete("/api/members/:membershipId", asyncRoute(async (req, res) => {
   res.status(204).end();
 }));
 
-app.get("/api/invitations", asyncRoute(async (req, res) => {
+workspaceRouter.get("/api/invitations", asyncRoute(async (req, res) => {
   requireMemberManagement(req);
   const invitations = await prisma.invitation.findMany({
     where: { organizationId: req.organizationId, acceptedAt: null, expiresAt: { gt: new Date() } },
@@ -705,7 +722,7 @@ app.get("/api/invitations", asyncRoute(async (req, res) => {
   res.json({ invitations });
 }));
 
-app.post("/api/invitations", asyncRoute(async (req, res) => {
+workspaceRouter.post("/api/invitations", asyncRoute(async (req, res) => {
   requireMemberManagement(req);
   const input = invitationSchema.parse(req.body);
   if (input.role === "ADMIN" && req.memberRole !== "OWNER") {
@@ -749,7 +766,7 @@ app.post("/api/invitations", asyncRoute(async (req, res) => {
   });
 }));
 
-app.delete("/api/invitations/:invitationId", asyncRoute(async (req, res) => {
+workspaceRouter.delete("/api/invitations/:invitationId", asyncRoute(async (req, res) => {
   requireMemberManagement(req);
   const invitation = await prisma.invitation.findFirst({
     where: { id: req.params.invitationId, organizationId: req.organizationId, acceptedAt: null },
@@ -769,7 +786,7 @@ app.delete("/api/invitations/:invitationId", asyncRoute(async (req, res) => {
   res.status(204).end();
 }));
 
-app.get("/api/teams", asyncRoute(async (req, res) => {
+workspaceRouter.get("/api/teams", asyncRoute(async (req, res) => {
   const teams = await prisma.team.findMany({
     where: { organizationId: req.organizationId },
     include: {
@@ -781,7 +798,7 @@ app.get("/api/teams", asyncRoute(async (req, res) => {
   res.json({ teams });
 }));
 
-app.post("/api/teams", asyncRoute(async (req, res) => {
+workspaceRouter.post("/api/teams", asyncRoute(async (req, res) => {
   requireWrite(req);
   const input = teamSchema.parse(req.body);
   const team = await prisma.team.create({ data: { ...input, organizationId: req.organizationId! } });
@@ -797,7 +814,7 @@ app.post("/api/teams", asyncRoute(async (req, res) => {
   res.status(201).json({ team });
 }));
 
-app.patch("/api/teams/:teamId", asyncRoute(async (req, res) => {
+workspaceRouter.patch("/api/teams/:teamId", asyncRoute(async (req, res) => {
   requireWrite(req);
   const input = teamSchema.partial().parse(req.body);
   const team = await prisma.team.findFirst({ where: { id: req.params.teamId, organizationId: req.organizationId } });
@@ -815,7 +832,7 @@ app.patch("/api/teams/:teamId", asyncRoute(async (req, res) => {
   res.json({ team: updated });
 }));
 
-app.delete("/api/teams/:teamId", asyncRoute(async (req, res) => {
+workspaceRouter.delete("/api/teams/:teamId", asyncRoute(async (req, res) => {
   requireMemberManagement(req);
   const team = await prisma.team.findFirst({ where: { id: req.params.teamId, organizationId: req.organizationId } });
   if (!team) throw new HttpError(404, "Team not found.");
@@ -834,7 +851,7 @@ app.delete("/api/teams/:teamId", asyncRoute(async (req, res) => {
   res.status(204).end();
 }));
 
-app.post("/api/teams/:teamId/members", asyncRoute(async (req, res) => {
+workspaceRouter.post("/api/teams/:teamId/members", asyncRoute(async (req, res) => {
   requireMemberManagement(req);
   const { userId } = teamMemberSchema.parse(req.body);
   const team = await prisma.team.findFirst({ where: { id: req.params.teamId, organizationId: req.organizationId } });
@@ -859,7 +876,7 @@ app.post("/api/teams/:teamId/members", asyncRoute(async (req, res) => {
   }
 }));
 
-app.delete("/api/teams/:teamId/members/:userId", asyncRoute(async (req, res) => {
+workspaceRouter.delete("/api/teams/:teamId/members/:userId", asyncRoute(async (req, res) => {
   requireMemberManagement(req);
   const team = await prisma.team.findFirst({ where: { id: req.params.teamId, organizationId: req.organizationId } });
   if (!team) throw new HttpError(404, "Team not found.");
@@ -871,7 +888,7 @@ app.delete("/api/teams/:teamId/members/:userId", asyncRoute(async (req, res) => 
   res.status(204).end();
 }));
 
-app.get("/api/labels", asyncRoute(async (req, res) => {
+workspaceRouter.get("/api/labels", asyncRoute(async (req, res) => {
   const labels = await prisma.label.findMany({
     where: { organizationId: req.organizationId },
     orderBy: { name: "asc" },
@@ -879,7 +896,7 @@ app.get("/api/labels", asyncRoute(async (req, res) => {
   res.json({ labels });
 }));
 
-app.post("/api/labels", asyncRoute(async (req, res) => {
+workspaceRouter.post("/api/labels", asyncRoute(async (req, res) => {
   requireWrite(req);
   const input = labelSchema.parse(req.body);
   const label = await prisma.label.create({ data: { ...input, organizationId: req.organizationId! } });
@@ -887,7 +904,7 @@ app.post("/api/labels", asyncRoute(async (req, res) => {
   res.status(201).json({ label });
 }));
 
-app.patch("/api/labels/:labelId", asyncRoute(async (req, res) => {
+workspaceRouter.patch("/api/labels/:labelId", asyncRoute(async (req, res) => {
   requireWrite(req);
   const input = labelSchema.partial().parse(req.body);
   const label = await prisma.label.findFirst({ where: { id: req.params.labelId, organizationId: req.organizationId } });
@@ -897,7 +914,7 @@ app.patch("/api/labels/:labelId", asyncRoute(async (req, res) => {
   res.json({ label: updated });
 }));
 
-app.delete("/api/labels/:labelId", asyncRoute(async (req, res) => {
+workspaceRouter.delete("/api/labels/:labelId", asyncRoute(async (req, res) => {
   requireWrite(req);
   const label = await prisma.label.findFirst({ where: { id: req.params.labelId, organizationId: req.organizationId } });
   if (!label) throw new HttpError(404, "Label not found.");
@@ -906,7 +923,7 @@ app.delete("/api/labels/:labelId", asyncRoute(async (req, res) => {
   res.status(204).end();
 }));
 
-app.post("/api/projects", asyncRoute(async (req, res) => {
+workspaceRouter.post("/api/projects", asyncRoute(async (req, res) => {
   requireWrite(req);
   const input = projectSchema.parse(req.body);
   const project = await prisma.$transaction(async (tx) => {
@@ -934,7 +951,7 @@ app.post("/api/projects", asyncRoute(async (req, res) => {
   res.status(201).json({ project });
 }));
 
-app.get("/api/projects/:projectId/board", asyncRoute(async (req, res) => {
+workspaceRouter.get("/api/projects/:projectId/board", asyncRoute(async (req, res) => {
   const project = await prisma.project.findFirst({
     where: { id: req.params.projectId, organizationId: req.organizationId },
     include: {
@@ -992,7 +1009,7 @@ function taskWhereFromQuery(
   };
 }
 
-app.get("/api/projects/:projectId/tasks", asyncRoute(async (req, res) => {
+workspaceRouter.get("/api/projects/:projectId/tasks", asyncRoute(async (req, res) => {
   const input = taskQuerySchema.parse(req.query);
   const project = await prisma.project.findFirst({
     where: { id: req.params.projectId, organizationId: req.organizationId },
@@ -1028,7 +1045,7 @@ app.get("/api/projects/:projectId/tasks", asyncRoute(async (req, res) => {
   });
 }));
 
-app.post("/api/projects/:projectId/tasks", asyncRoute(async (req, res) => {
+workspaceRouter.post("/api/projects/:projectId/tasks", asyncRoute(async (req, res) => {
   requireWrite(req);
   const input = taskSchema.parse(req.body);
   const { labelIds, columnId, ...taskInput } = input;
@@ -1082,7 +1099,7 @@ app.post("/api/projects/:projectId/tasks", asyncRoute(async (req, res) => {
   res.status(201).json({ task });
 }));
 
-app.patch("/api/tasks/:taskId", asyncRoute(async (req, res) => {
+workspaceRouter.patch("/api/tasks/:taskId", asyncRoute(async (req, res) => {
   requireWrite(req);
   const input = taskSchema.omit({ columnId: true }).partial().parse(req.body);
   const { labelIds, ...taskInput } = input;
@@ -1137,7 +1154,7 @@ app.patch("/api/tasks/:taskId", asyncRoute(async (req, res) => {
   res.json({ task: updated });
 }));
 
-app.post("/api/tasks/:taskId/move", asyncRoute(async (req, res) => {
+workspaceRouter.post("/api/tasks/:taskId/move", asyncRoute(async (req, res) => {
   requireWrite(req);
   const input = moveSchema.parse(req.body);
   const task = await prisma.task.findFirst({ where: { id: req.params.taskId, organizationId: req.organizationId } });
@@ -1194,7 +1211,7 @@ app.post("/api/tasks/:taskId/move", asyncRoute(async (req, res) => {
   res.json({ task: updated });
 }));
 
-app.delete("/api/tasks/:taskId", asyncRoute(async (req, res) => {
+workspaceRouter.delete("/api/tasks/:taskId", asyncRoute(async (req, res) => {
   requireWrite(req);
   const task = await prisma.task.findFirst({
     where: { id: req.params.taskId, organizationId: req.organizationId },
@@ -1219,14 +1236,18 @@ app.delete("/api/tasks/:taskId", asyncRoute(async (req, res) => {
   });
   for (const attachment of task.attachments) {
     await unlink(join(uploadPath, attachment.storageKey)).catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== "ENOENT") console.error("Could not remove deleted task attachment", error);
+      if (error.code !== "ENOENT") logError("task_attachment_cleanup_failed", {
+        requestId: req.requestId,
+        taskId: task.id,
+        errorName: error.name,
+      });
     });
   }
   notifyWorkspace(req.organizationId!, "task.deleted", task.projectId);
   res.status(204).end();
 }));
 
-app.get("/api/tasks/:taskId/comments", asyncRoute(async (req, res) => {
+workspaceRouter.get("/api/tasks/:taskId/comments", asyncRoute(async (req, res) => {
   const task = await prisma.task.findFirst({
     where: { id: req.params.taskId, organizationId: req.organizationId },
     select: { id: true },
@@ -1243,7 +1264,7 @@ app.get("/api/tasks/:taskId/comments", asyncRoute(async (req, res) => {
   res.json({ comments });
 }));
 
-app.get("/api/tasks/:taskId/attachments", asyncRoute(async (req, res) => {
+workspaceRouter.get("/api/tasks/:taskId/attachments", asyncRoute(async (req, res) => {
   const task = await prisma.task.findFirst({
     where: { id: req.params.taskId, organizationId: req.organizationId },
     select: { id: true },
@@ -1257,7 +1278,7 @@ app.get("/api/tasks/:taskId/attachments", asyncRoute(async (req, res) => {
   res.json({ attachments });
 }));
 
-app.post("/api/tasks/:taskId/attachments", requireWriteAccess, upload.single("file"), asyncRoute(async (req, res) => {
+workspaceRouter.post("/api/tasks/:taskId/attachments", requireWriteAccess, upload.single("file"), asyncRoute(async (req, res) => {
   const file = req.file;
   if (!file) throw new HttpError(400, "Choose a file to attach.");
   if (!validAttachmentSignature(file.mimetype, file.buffer)) {
@@ -1305,7 +1326,7 @@ app.post("/api/tasks/:taskId/attachments", requireWriteAccess, upload.single("fi
   }
 }));
 
-app.get("/api/tasks/:taskId/attachments/:attachmentId", asyncRoute(async (req, res) => {
+workspaceRouter.get("/api/tasks/:taskId/attachments/:attachmentId", asyncRoute(async (req, res) => {
   const attachment = await prisma.attachment.findFirst({
     where: {
       id: req.params.attachmentId,
@@ -1324,7 +1345,7 @@ app.get("/api/tasks/:taskId/attachments/:attachmentId", asyncRoute(async (req, r
   res.send(data);
 }));
 
-app.post("/api/tasks/:taskId/comments", asyncRoute(async (req, res) => {
+workspaceRouter.post("/api/tasks/:taskId/comments", asyncRoute(async (req, res) => {
   requireWrite(req);
   const { body, mentionIds } = commentWriteSchema.parse(req.body);
   const task = await prisma.task.findFirst({
@@ -1366,7 +1387,7 @@ app.post("/api/tasks/:taskId/comments", asyncRoute(async (req, res) => {
   res.status(201).json({ comment });
 }));
 
-app.patch("/api/comments/:commentId", asyncRoute(async (req, res) => {
+workspaceRouter.patch("/api/comments/:commentId", asyncRoute(async (req, res) => {
   requireWrite(req);
   const { body, mentionIds } = commentWriteSchema.parse(req.body);
   const comment = await prisma.comment.findFirst({
@@ -1413,7 +1434,7 @@ app.patch("/api/comments/:commentId", asyncRoute(async (req, res) => {
   res.json({ comment: updated });
 }));
 
-app.delete("/api/comments/:commentId", asyncRoute(async (req, res) => {
+workspaceRouter.delete("/api/comments/:commentId", asyncRoute(async (req, res) => {
   requireWrite(req);
   const comment = await prisma.comment.findFirst({
     where: { id: req.params.commentId, task: { organizationId: req.organizationId } },
@@ -1439,7 +1460,7 @@ app.delete("/api/comments/:commentId", asyncRoute(async (req, res) => {
   res.status(204).end();
 }));
 
-app.get("/api/activity", asyncRoute(async (req, res) => {
+workspaceRouter.get("/api/activity", asyncRoute(async (req, res) => {
   const projectId = typeof req.query.projectId === "string" ? req.query.projectId : undefined;
   const activities = await prisma.activity.findMany({
     where: {
@@ -1453,7 +1474,7 @@ app.get("/api/activity", asyncRoute(async (req, res) => {
   res.json({ activities });
 }));
 
-app.use((err: unknown, _req: ExpressRequest, res: Response, _next: NextFunction) => {
+app.use((err: unknown, req: ExpressRequest, res: Response, _next: NextFunction) => {
   if (isMalformedJsonError(err)) {
     res.status(400).json({ error: "Request body must contain valid JSON." });
     return;
@@ -1474,7 +1495,13 @@ app.use((err: unknown, _req: ExpressRequest, res: Response, _next: NextFunction)
     res.status(409).json({ error: "That value is already in use." });
     return;
   }
-  console.error("Unhandled API error", err);
+  logError("request_failed", {
+    requestId: (req as ContextRequest).requestId,
+    method: req.method,
+    route: req.route?.path ?? req.path,
+    errorName: err instanceof Error ? err.name : "UnknownError",
+    errorCode: err instanceof Prisma.PrismaClientKnownRequestError ? err.code : undefined,
+  });
   res.status(500).json({ error: "Something went wrong. Please try again." });
 });
 

@@ -2,6 +2,7 @@ import type { Server as HttpServer } from "node:http";
 import jwt from "jsonwebtoken";
 import type { PrismaClient } from "@prisma/client";
 import { Server as SocketServer } from "socket.io";
+import { logError } from "../middleware/logger.js";
 
 export function createRealtimeServer(
   httpServer: HttpServer,
@@ -56,7 +57,10 @@ export function createRealtimeServer(
         }
         socket.join(`organization:${organizationId}`);
       })().catch((error: unknown) => {
-        console.error("Could not join workspace socket room", error);
+        logError("workspace_socket_join_failed", {
+          socketId: socket.id,
+          errorName: error instanceof Error ? error.name : "UnknownError",
+        });
         socket.emit("workspace:error", { error: "Could not join this workspace." });
       });
     });
