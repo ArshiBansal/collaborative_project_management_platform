@@ -21,6 +21,10 @@ const taskTypeLabels: Record<TaskType, string> = {
   SPIKE: "Spike",
 };
 
+function isTaskOverdue(task: Pick<Task, "dueAt" | "columnId">, doneColumnId?: string): boolean {
+  return Boolean(task.dueAt && task.columnId !== doneColumnId && new Date(task.dueAt).getTime() < Date.now());
+}
+
 export default function Home() {
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState("");
@@ -836,8 +840,13 @@ export default function Home() {
   }
 
   const selectedProject = projects.find((project) => project.id === projectId);
-  const totalTasks = columns.reduce((total, column) => total + column.tasks.length, 0);
-  const doneTasks = columns.find((column) => column.name.toLowerCase() === "done")?.tasks.length ?? 0;
+  const allTasks = columns.flatMap((column) => column.tasks);
+  const totalTasks = allTasks.length;
+  const doneColumn = columns.find((column) => column.name.toLowerCase() === "done");
+  const doneTasks = doneColumn?.tasks.length ?? 0;
+  const openTasks = allTasks.filter((task) => task.columnId !== doneColumn?.id);
+  const overdueTaskIds = new Set(openTasks.filter((task) => isTaskOverdue(task, doneColumn?.id)).map((task) => task.id));
+  const overdueTasks = overdueTaskIds.size;
   const progress = totalTasks ? Math.round((doneTasks / totalTasks) * 100) : 0;
 
   return (
@@ -901,6 +910,28 @@ export default function Home() {
                   {canManageMembers && <button className="icon-button more-button" aria-label="Delete project" onClick={() => void deleteProject()}>⌫</button>}
                 </div>
               </div>
+              <section className="project-stats" aria-label="Project summary">
+                <article className="stat-card">
+                  <div className="stat-card-heading"><span>WORK ITEMS</span><span className="stat-icon">▤</span></div>
+                  <strong>{totalTasks}</strong>
+                  <small>Across {columns.length} board columns</small>
+                </article>
+                <article className="stat-card">
+                  <div className="stat-card-heading"><span>OPEN WORK</span><span className="stat-icon stat-icon-active">↗</span></div>
+                  <strong>{openTasks.length}</strong>
+                  <small>Still moving toward done</small>
+                </article>
+                <article className="stat-card">
+                  <div className="stat-card-heading"><span>OVERDUE</span><span className="stat-icon stat-icon-overdue">◷</span></div>
+                  <strong>{overdueTasks}</strong>
+                  <small>{overdueTasks === 1 ? "Needs attention" : "Items need attention"}</small>
+                </article>
+                <article className="stat-card">
+                  <div className="stat-card-heading"><span>COMPLETION</span><span className="stat-icon stat-icon-complete">✓</span></div>
+                  <strong>{progress}%</strong>
+                  <div className="stat-progress" role="progressbar" aria-label="Project completion" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}><span style={{ width: `${progress}%` }} /></div>
+                </article>
+              </section>
               <div className="board-toolbar">
                 <div className="view-tabs"><button className={`view-tab ${viewMode === "board" ? "active" : ""}`} onClick={() => setViewMode("board")}><span>▤</span> Board</button><button className={`view-tab ${viewMode === "list" ? "active" : ""}`} onClick={() => setViewMode("list")}><span>☷</span> List</button><button className="view-tab" onClick={() => setShowActivity(true)}><span>◷</span> Activity</button>{canEdit && <button className="view-tab" onClick={() => void renameBoard()}>Rename board</button>}</div>
                 <div className="toolbar-right">
@@ -924,7 +955,7 @@ export default function Home() {
                         {task.acceptanceCriteria && <p className="task-criteria"><b>Done when:</b> {task.acceptanceCriteria}</p>}
                         {task.pullRequestUrl && <a className="task-pr-link" href={task.pullRequestUrl} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()}>Open pull request / merge request ↗</a>}
                         <div className="task-meta">
-                          {task.dueAt ? <span className="due-date">◷ {prettyDate(task.dueAt)}</span> : <span />}
+                          {task.dueAt ? <span className={overdueTaskIds.has(task.id) ? "due-date due-date-overdue" : "due-date"}>◷ {prettyDate(task.dueAt)}{overdueTaskIds.has(task.id) ? " · overdue" : ""}</span> : <span />}
                           <span className="task-meta-right">{task._count?.comments ? <span className="comment-count">▤ {task._count.comments}</span> : null}{task.assignee && <span className="avatar task-avatar avatar-lavender" title={task.assignee.name}>{initials(task.assignee.name)}</span>}</span>
                         </div>
                         {task.labels?.length ? <div className="task-labels">{task.labels.map(({ label }) => <span className="task-label" key={label.id} style={{ borderColor: label.color, color: label.color }}>{label.name}</span>)}</div> : null}
@@ -936,7 +967,7 @@ export default function Home() {
                   </section>)}
                   {canEdit && <button className="add-column-button" title="Add a column" onClick={() => void addColumn()}>＋</button>}
                 </div>
-              </div> : <div className="task-table-wrap"><table className="task-table"><thead><tr><th>Task</th><th>Type</th><th>Status</th><th>Priority</th><th>Assignee</th><th>Due</th><th>Labels</th></tr></thead><tbody>{listTasks.map((task) => <tr key={task.id} tabIndex={0} onClick={() => void openTask(task)} onKeyDown={(event) => { if (event.key === "Enter") void openTask(task); }}><td><b>{task.title}</b><small>{task.description}</small></td><td><span className={`task-type task-type-${task.type.toLowerCase()}`}>{taskTypeLabels[task.type]}</span></td><td>{task.column?.name ?? "—"}</td><td><span className={`priority priority-${task.priority.toLowerCase()}`}>{task.priority.toLowerCase()}</span></td><td>{task.assignee?.name ?? "Unassigned"}</td><td>{prettyDate(task.dueAt) || "—"}</td><td>{task.labels?.map(({ label }) => label.name).join(", ") || "—"}</td></tr>)}</tbody></table>{listLoading && <p className="muted list-footer">Loading tasks…</p>}{!listLoading && !listTasks.length && <p className="muted list-footer">No tasks match these filters.</p>}{nextTaskCursor && <button className="button button-quiet list-footer" disabled={listLoading} onClick={() => void loadTaskPage(nextTaskCursor)}>Load more</button>}</div>}
+              </div> : <div className="task-table-wrap"><table className="task-table"><thead><tr><th>Task</th><th>Type</th><th>Status</th><th>Priority</th><th>Assignee</th><th>Due</th><th>Labels</th></tr></thead><tbody>{listTasks.map((task) => <tr key={task.id} tabIndex={0} onClick={() => void openTask(task)} onKeyDown={(event) => { if (event.key === "Enter") void openTask(task); }}><td><b>{task.title}</b><small>{task.description}</small></td><td><span className={`task-type task-type-${task.type.toLowerCase()}`}>{taskTypeLabels[task.type]}</span></td><td>{task.column?.name ?? "—"}</td><td><span className={`priority priority-${task.priority.toLowerCase()}`}>{task.priority.toLowerCase()}</span></td><td>{task.assignee?.name ?? "Unassigned"}</td><td>{task.dueAt ? <span className={overdueTaskIds.has(task.id) ? "due-date due-date-overdue" : "due-date"}>{prettyDate(task.dueAt)}{overdueTaskIds.has(task.id) ? " · overdue" : ""}</span> : "—"}</td><td>{task.labels?.map(({ label }) => label.name).join(", ") || "—"}</td></tr>)}</tbody></table>{listLoading && <p className="muted list-footer">Loading tasks…</p>}{!listLoading && !listTasks.length && <p className="muted list-footer">No tasks match these filters.</p>}{nextTaskCursor && <button className="button button-quiet list-footer" disabled={listLoading} onClick={() => void loadTaskPage(nextTaskCursor)}>Load more</button>}</div>}
             </>
           )}
         </div>
