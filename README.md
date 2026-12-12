@@ -2,8 +2,6 @@
 
 <div align="center">
 
-<img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=700&size=28&duration=3000&pause=900&color=2563EB&center=true&vCenter=true&width=760&lines=Plan+with+clarity.;Ship+with+confidence.;Collaborate+in+real+time." alt="Typing introduction" />
-
 [![Node.js](https://img.shields.io/badge/Node.js-20+-2D7D46?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Next.js](https://img.shields.io/badge/Next.js-15-111827?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-336791?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
@@ -11,9 +9,9 @@
 [![Socket.IO](https://img.shields.io/badge/Socket.IO-Realtime-1F2937?logo=socketdotio&logoColor=white)](https://socket.io/)
 [![License](https://img.shields.io/badge/License-MIT-4F46E5)](LICENSE)
 
-**A secure project management platform built for software developers.**
+**A project management platform built for software teams.**
 
-*Plan features, organize Kanban boards, collaborate on tasks, and ship software together.*
+*Plan features, organize Kanban boards, collaborate on tasks, and track delivery together.*
 
 [<kbd>Get Started</kbd>](#-quick-start) [<kbd>Architecture</kbd>](#-architecture) [<kbd>API Reference</kbd>](docs/api.md) [<kbd>Documentation</kbd>](#-documentation)
 
@@ -22,8 +20,8 @@
 ---
 
 > [!IMPORTANT]
-> Northstar is an active full-stack project planning application for software developers. Invitation email delivery,
-> reminders, and production object storage are not included in the current implementation.
+> Northstar is a full-stack project planning application for software teams. Invitation links are shared manually,
+> uploaded files are stored on the API server's local disk, and automated reminders are not implemented.
 
 ## <span style="color:#0891b2">At a Glance</span>
 
@@ -113,7 +111,7 @@ flowchart LR
 | **OWNER** | Full control, including administrator roles | ✅ Full access |
 | **ADMIN** | Member, project, and collaboration management | ✅ Broad access |
 | **MEMBER** | Assigned participation and project work | ✅ Standard writes |
-| **VIEWER** | Read-only workspace participation | ~~Cannot modify~~ |
+| **VIEWER** | Read-only workspace participation | No write access |
 
 ### Request lifecycle
 
@@ -349,28 +347,26 @@ The implementation includes:
 
 ---
 
-## <span style="color:#0891b2">Project Status</span>
+## <span style="color:#0891b2">Scope and known gaps</span>
 
-```mermaid
-pie title Implemented Northstar areas
-    "Authentication" : 18
-    "Workspace and roles" : 18
-    "Projects and boards" : 20
-    "Tasks and collaboration" : 24
-    "Realtime" : 12
-    "Deployment tooling" : 8
-```
+The current implementation includes registration and login, workspace roles, projects, delivery boards,
+task search and filters, comments, mentions, attachments, invitation links, activity history, and realtime refresh.
 
-| Area | Status |
-|:--|:--|
-| Core workspace and board flows | <span style="color:#059669"><strong>Available</strong></span> |
-| Authentication and authorization | <span style="color:#059669"><strong>Available</strong></span> |
-| Comments and attachments | <span style="color:#059669"><strong>Available</strong></span> |
-| Realtime refresh | <span style="color:#059669"><strong>Available</strong></span> |
-| Email invitations | <span style="color:#b45309"><strong>Planned integration</strong></span> |
-| Production object storage | <span style="color:#b45309"><strong>Adapter required</strong></span> |
+- Invitation links are generated for manual sharing; the application does not send invitation email.
+- Attachments are stored on local API disk; production object storage and multi-instance shared files are not included.
+- Automated reminders, external integrations, and notification delivery are intentionally out of scope.
+- Completion percentages shown in the app are calculated from the selected project's tasks; this is not a product-readiness score.
+- See the [deployment guide](docs/deployment.md) for operational limitations before any production deployment.
 
----
+## <span style="color:#2563eb">Environment configuration</span>
+
+Copy `.env.example` to `.env` and `apps\api\.env` for local setup, then replace the example database password and
+JWT secret. `DATABASE_URL`, `JWT_ACCESS_SECRET`, `APP_ORIGIN`, and `API_PORT` configure the API;
+`NEXT_PUBLIC_API_URL` configures the web app. `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB` configure
+the Compose database. `REDIS_URL` and `DEMO_EMAIL` / `DEMO_PASSWORD` are optional.
+
+For Windows, open this folder in VS Code and run the documented PowerShell commands in its integrated terminal.
+See [deployment and operations](docs/deployment.md) for variable details, local startup, and production gaps.
 
 ## <span style="color:#2563eb">Contributing</span>
 

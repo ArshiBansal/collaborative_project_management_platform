@@ -57,6 +57,7 @@ flowchart TD
 | GET | `/auth/me` | Return the signed-in user and memberships |
 | POST | `/auth/invitations/accept` | Accept a one-time invitation as an existing signed-in account |
 | GET | `/health` | API process liveness; returns `{ "status": "ok" }` |
+| GET | `/health/ready` | PostgreSQL readiness; returns `503` when the database cannot be reached |
 
 Access tokens are returned in JSON and expire after 15 minutes. Refresh sessions
 last 30 days; the random refresh token is sent in the `collab_refresh` HttpOnly,
@@ -174,6 +175,10 @@ there is no next page. An unknown or out-of-project cursor returns `400`.
 
 All error responses include an `error` message. Schema-validation failures also
 include an `issues` object with field-level details.
+Every response includes an `X-Request-Id` header that can be used to correlate
+an unexpected server error with its structured API log entry. Logs include the
+request method, route, request ID, and error type, but never request bodies or
+authentication credentials.
 
 | Status | Typical cause |
 |---|---|

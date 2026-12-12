@@ -69,9 +69,16 @@ because the API connects to it before listening.
 | PostgreSQL | `localhost:5432` |
 | Redis | `localhost:6379` |
 
-The API health route is `http://localhost:4000/api/health` and returns
-`{ "status": "ok" }`. It reports API-process liveness only; it does not verify
-database readiness.
+The API liveness route is `http://localhost:4000/api/health` and returns
+`{ "status": "ok" }`; it reports API-process liveness only. The readiness route
+is `http://localhost:4000/api/health/ready`; it checks PostgreSQL connectivity
+and responds with HTTP `503` when the database is unavailable.
+
+For browser and API-backed end-to-end tests, keep `pnpm dev` running in one
+terminal and run `pnpm test:e2e` in another. The API tests use
+`http://localhost:4000` by default; set `API_URL` when the API runs elsewhere.
+The tests register users and create workspaces, so point the API at a disposable
+development database rather than a database containing data you need to keep.
 
 ## Production checklist
 
