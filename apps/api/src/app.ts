@@ -17,6 +17,7 @@ import { taskTypeSchema } from "@project/contracts";
 import { env } from "./config/env.js";
 import { prisma } from "./config/database.js";
 import { canRead, canWrite, createRefreshToken, hashRefreshToken, rotateRefreshSession } from "./middleware/security.js";
+import { isMalformedJsonError } from "./middleware/request-errors.js";
 import { acceptInvitationSchema, loginSchema, registerSchema } from "./modules/auth/schemas.js";
 import { boardSchema, columnOrderSchema, columnSchema } from "./modules/boards/schemas.js";
 import { commentWriteSchema } from "./modules/comments/schemas.js";
@@ -1453,6 +1454,10 @@ app.get("/api/activity", asyncRoute(async (req, res) => {
 }));
 
 app.use((err: unknown, _req: ExpressRequest, res: Response, _next: NextFunction) => {
+  if (isMalformedJsonError(err)) {
+    res.status(400).json({ error: "Request body must contain valid JSON." });
+    return;
+  }
   if (err instanceof multer.MulterError) {
     res.status(400).json({ error: err.code === "LIMIT_FILE_SIZE" ? "Files must be 5 MB or smaller." : "Choose one supported file." });
     return;

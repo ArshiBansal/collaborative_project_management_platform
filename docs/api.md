@@ -1,7 +1,8 @@
 # API reference
 
 Base URL: `http://localhost:4000/api`. JSON endpoints return an `{ "error": "..." }`
-message on failure. Authenticated workspace endpoints require both
+message on failure. Malformed JSON request bodies return `400 Bad Request`.
+Authenticated workspace endpoints require both
 `Authorization: Bearer <access-token>` and `X-Organization-Id: <workspace-id>`.
 The server verifies the caller's membership for every request; a client-supplied
 workspace ID is never treated as authority.
