@@ -1,7 +1,5 @@
+import type { TaskPriority, TaskType } from "@project/contracts";
 import type { User } from "../auth/types";
-
-export type TaskPriority = string;
-export type TaskType = string;
 
 export type Label = { id: string; name: string; color: string };
 export type Task = {
